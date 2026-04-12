@@ -125,7 +125,7 @@ export function ProductLinkInput() {
         {['Amazon', 'eBay', 'Nike', 'Apple', 'Best Buy'].map((store) => (
           <span 
             key={store}
-            className="px-2 py-0.5 bg-secondary rounded-md text-secondary-foreground text-xs font-medium"
+            className="px-3 py-1.5 bg-secondary rounded-md text-secondary-foreground text-sm font-medium border border-border/50"
           >
             {store}
           </span>
