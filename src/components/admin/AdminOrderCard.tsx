@@ -565,6 +565,17 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
                           <p className="text-xs text-muted-foreground">AED {totalAED}</p>
                         </div>
                       </div>
+                      {/* IQD breakdown */}
+                      <div className="border-t pt-2 mt-1 space-y-1.5">
+                        <div className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">💱 Price in IQD (market)</span>
+                          <span className="font-bold text-primary">{Math.round(total * settings.marketRate).toLocaleString()} IQD</span>
+                        </div>
+                        <div className="flex justify-between text-sm font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400 px-2 py-1.5 rounded-lg">
+                          <span>🏛️ Customs (IQD)</span>
+                          <span>{Math.round(total * settings.marketRate - total * settings.officialRate).toLocaleString()} IQD</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
                   <DialogFooter>
