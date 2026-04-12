@@ -331,7 +331,7 @@ export default function OrderDetails() {
                   <p className="text-sm text-muted-foreground">Total Amount</p>
                   <p className="text-3xl font-bold text-primary">{fmt(order.total_amount)}</p>
                   <p className="text-sm text-muted-foreground">
-                    {Math.round(Number(order.total_amount) * settings.usdToIqd).toLocaleString()} IQD
+                    {Math.round(Number(order.total_amount) * settings.marketRate).toLocaleString()} IQD
                   </p>
                 </div>
                 <div className={`px-3 py-1.5 rounded-full text-sm font-medium ${
@@ -341,7 +341,7 @@ export default function OrderDetails() {
                 </div>
               </div>
 
-              {/* #21 — تفاصيل مبسّطة قابلة للطي */}
+              {/* تفاصيل مبسّطة قابلة للطي */}
               <details className="group">
                 <summary className="cursor-pointer text-sm text-muted-foreground hover:text-foreground transition-colors list-none flex items-center gap-1">
                   <span>View price breakdown</span>
@@ -351,14 +351,24 @@ export default function OrderDetails() {
                   {[
                     ["🛒 Product Price", fmt(order.base_item_cost)],
                     ["✈️ Shipping", fmt(order.international_shipping)],
-                    ["🏛️ Customs (10%)", fmt(order.customs)],
-                    ["⚙️ Service Fee", "$2.00"],
+                    ["⚙️ Service Fee", fmt(settings.serviceFee)],
                   ].map(([label, value]) => (
                     <div key={label} className="flex justify-between text-sm">
                       <span className="text-muted-foreground">{label}</span>
                       <span>{value}</span>
                     </div>
                   ))}
+                  {/* Customs in IQD */}
+                  {(() => {
+                    const totalUSD = Number(order.total_amount) || 0;
+                    const customsIQD = Math.round(totalUSD * (settings.marketRate - settings.officialRate));
+                    return (
+                      <div className="flex justify-between text-sm font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400 px-2 py-1.5 rounded-lg -mx-1">
+                        <span>🏛️ Customs (IQD)</span>
+                        <span>{customsIQD.toLocaleString()} IQD</span>
+                      </div>
+                    );
+                  })()}
                   {order.discount && Number(order.discount) > 0 && (
                     <div className="flex justify-between text-sm text-success">
                       <span>Discount</span>
