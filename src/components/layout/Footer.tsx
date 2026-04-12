@@ -129,7 +129,7 @@ export function Footer() {
                 We ship directly to your door
               </li>
               <li className="mt-3 text-xs">
-                📦 Delivery in 7–14 business days
+                📦 Delivery in 7–21 business days
               </li>
             </ul>
           </div>

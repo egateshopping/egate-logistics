@@ -23,7 +23,7 @@ export const translations = {
     secure: 'Secure',
     secureDesc: 'Protected payments',
     fastDelivery: 'Fast Delivery',
-    fastDeliveryDesc: '7-14 days shipping',
+    fastDeliveryDesc: '7-21 days shipping',
     fullTracking: 'Full Tracking',
     fullTrackingDesc: 'Door to door',
 
@@ -135,7 +135,7 @@ export const translations = {
     secure: 'آمن',
     secureDesc: 'مدفوعات محمية',
     fastDelivery: 'توصيل سريع',
-    fastDeliveryDesc: '7-14 يوم عمل',
+    fastDeliveryDesc: '7-21 يوم عمل',
     fullTracking: 'تتبع كامل',
     fullTrackingDesc: 'من الباب للباب',
 
