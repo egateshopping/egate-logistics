@@ -160,7 +160,7 @@ export default function CustomerProfile() {
             <div>
               <p className="text-2xl font-display font-bold text-success">${totalSpent.toFixed(0)}</p>
               <p className="text-xs text-muted-foreground">
-                {Math.round(totalSpent * settings.usdToIqd).toLocaleString()} IQD
+                {Math.round(totalSpent * settings.marketRate).toLocaleString()} IQD
               </p>
             </div>
             <p className="text-sm text-muted-foreground">Total Spent</p>
@@ -211,7 +211,7 @@ export default function CustomerProfile() {
                             <>
                               <p className="font-semibold text-primary">${Number(order.total_amount).toFixed(2)}</p>
                               <p className="text-xs text-muted-foreground">
-                                {Math.round(Number(order.total_amount) * settings.usdToIqd).toLocaleString()} IQD
+                                {Math.round(Number(order.total_amount) * settings.marketRate).toLocaleString()} IQD
                               </p>
                             </>
                           ) : (
