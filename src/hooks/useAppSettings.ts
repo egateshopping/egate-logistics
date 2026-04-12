@@ -36,6 +36,8 @@ export function useAppSettings() {
       data.forEach(({ key, value }) => {
         const num = parseFloat(value);
         if (key === 'usd_to_iqd') s.usdToIqd = num;
+        if (key === 'market_rate') s.marketRate = num;
+        if (key === 'official_rate') s.officialRate = num;
         if (key === 'shipping_rate_per_lb') s.shippingRatePerLb = num;
         if (key === 'min_shipping') s.minShipping = num;
         if (key === 'customs_rate') s.customsRate = num;
@@ -47,7 +49,7 @@ export function useAppSettings() {
   };
 
   const formatIqd = (usd: number) =>
-    Math.round(usd * settings.usdToIqd).toLocaleString() + ' IQD';
+    Math.round(usd * settings.marketRate).toLocaleString() + ' IQD';
 
   const calcPricing = (productPrice: number, weightLbs: number) => {
     const shipping = weightLbs < 0.5
@@ -58,5 +60,30 @@ export function useAppSettings() {
     return { shipping, customs, serviceFee: settings.serviceFee, total };
   };
 
-  return { settings, isLoading, formatIqd, calcPricing };
+  const calcPricingIQD = (productPriceUSD: number, weightLbs: number) => {
+    const { marketRate, officialRate, shippingRatePerLb, serviceFee } = settings;
+
+    const A = productPriceUSD * marketRate;
+    const B = productPriceUSD * officialRate;
+    const shippingIQD = weightLbs * shippingRatePerLb * marketRate;
+    const serviceFeeIQD = serviceFee * marketRate;
+
+    const D = (A * 1.1) + shippingIQD + serviceFeeIQD;
+    const E = (B * 1.1) + (weightLbs * shippingRatePerLb * officialRate) + (serviceFee * officialRate);
+    const customsIQD = D - E;
+    const totalIQD = D;
+    const totalUSD = D / marketRate;
+
+    return {
+      productIQD: A,
+      productOfficialIQD: B,
+      shippingIQD,
+      serviceFeeIQD,
+      customsIQD: Math.round(customsIQD),
+      totalIQD: Math.round(totalIQD),
+      totalUSD: parseFloat(totalUSD.toFixed(2)),
+    };
+  };
+
+  return { settings, isLoading, formatIqd, calcPricing, calcPricingIQD };
 }
