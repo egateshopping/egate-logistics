@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, DollarSign, Save, Loader2, Settings, RefreshCw } from 'lucide-react';
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,8 @@ export default function AdminSettings() {
   const navigate = useNavigate();
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [usdToIqd, setUsdToIqd] = useState('1500');
+  const [marketRate, setMarketRate] = useState('1500');
+  const [officialRate, setOfficialRate] = useState('1320');
   const [shippingRate, setShippingRate] = useState('10');
   const [minShipping, setMinShipping] = useState('8');
   const [customsRate, setCustomsRate] = useState('10');
@@ -26,12 +27,11 @@ export default function AdminSettings() {
   }, [user, isAdmin, authLoading]);
 
   const fetchSettings = async () => {
-    const { data } = await supabase
-      .from('app_settings')
-      .select('key, value');
+    const { data } = await supabase.from('app_settings').select('key, value');
     if (data) {
       data.forEach(({ key, value }) => {
-        if (key === 'usd_to_iqd') setUsdToIqd(value);
+        if (key === 'market_rate') setMarketRate(value);
+        if (key === 'official_rate') setOfficialRate(value);
         if (key === 'shipping_rate_per_lb') setShippingRate(value);
         if (key === 'min_shipping') setMinShipping(value);
         if (key === 'customs_rate') setCustomsRate(value);
@@ -44,7 +44,8 @@ export default function AdminSettings() {
   const handleSave = async () => {
     setIsSaving(true);
     const settings = [
-      { key: 'usd_to_iqd', value: usdToIqd },
+      { key: 'market_rate', value: marketRate },
+      { key: 'official_rate', value: officialRate },
       { key: 'shipping_rate_per_lb', value: shippingRate },
       { key: 'min_shipping', value: minShipping },
       { key: 'customs_rate', value: customsRate },
@@ -70,15 +71,22 @@ export default function AdminSettings() {
     );
   }
 
-  const previewTotal = (productPrice: number) => {
-    const ship = Math.max(Number(minShipping), productPrice > 0 ? Number(shippingRate) * 2 : 0);
-    const customs = productPrice * (Number(customsRate) / 100);
-    const total = productPrice + ship + customs + Number(serviceFee);
-    const iqd = total * Number(usdToIqd);
-    return { total: total.toFixed(2), iqd: iqd.toLocaleString() };
-  };
+  // Live preview calculations
+  const mRate = Number(marketRate);
+  const oRate = Number(officialRate);
+  const sRate = Number(shippingRate);
+  const sFee = Number(serviceFee);
+  const productUSD = 100;
+  const weightLbs = 2;
 
-  const preview = previewTotal(100);
+  const A = productUSD * mRate;
+  const shippingIQD = weightLbs * sRate * mRate;
+  const serviceFeeIQD = sFee * mRate;
+  const D = (A * 1.1) + shippingIQD + serviceFeeIQD;
+
+  const B = productUSD * oRate;
+  const E = (B * 1.1) + (weightLbs * sRate * oRate) + (sFee * oRate);
+  const customsIQD = D - E;
 
   return (
     <Layout>
@@ -94,38 +102,46 @@ export default function AdminSettings() {
           </div>
           <div>
             <h1 className="text-2xl font-display font-bold">Pricing Settings</h1>
-            <p className="text-muted-foreground text-sm mt-0.5">Control exchange rate and shipping fees</p>
+            <p className="text-muted-foreground text-sm mt-0.5">Control exchange rates and shipping fees</p>
           </div>
         </div>
 
         <div className="space-y-6">
 
-          {/* سعر الصرف */}
+          {/* Exchange Rates */}
           <div className="p-6 rounded-2xl bg-card border border-border space-y-4">
             <div className="flex items-center gap-2 mb-2">
               <DollarSign className="h-5 w-5 text-primary" />
-              <h2 className="font-semibold">Exchange Rate</h2>
+              <h2 className="font-semibold">Exchange Rates</h2>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="usd_iqd">1 USD = ? Iraqi Dinar (IQD)</Label>
-              <div className="flex gap-3 items-center">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <Label htmlFor="market_rate">Market Exchange Rate (IQD per $1)</Label>
                 <Input
-                  id="usd_iqd"
+                  id="market_rate"
                   type="number"
-                  value={usdToIqd}
-                  onChange={(e) => setUsdToIqd(e.target.value)}
-                  className="text-lg font-bold max-w-[200px]"
+                  value={marketRate}
+                  onChange={(e) => setMarketRate(e.target.value)}
+                  className="text-lg font-bold"
                 />
-                <span className="text-muted-foreground text-sm">IQD per $1</span>
+                <p className="text-xs text-muted-foreground">Used to calculate customer price</p>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Current rate: $1 = {Number(usdToIqd).toLocaleString()} IQD
-              </p>
+              <div className="space-y-1">
+                <Label htmlFor="official_rate">Official Exchange Rate (IQD per $1)</Label>
+                <Input
+                  id="official_rate"
+                  type="number"
+                  value={officialRate}
+                  onChange={(e) => setOfficialRate(e.target.value)}
+                  className="text-lg font-bold"
+                />
+                <p className="text-xs text-muted-foreground">Used to calculate customs deduction</p>
+              </div>
             </div>
           </div>
 
-          {/* أسعار الشحن */}
+          {/* Shipping & Fees */}
           <div className="p-6 rounded-2xl bg-card border border-border space-y-4">
             <h2 className="font-semibold">Shipping & Fees</h2>
 
@@ -153,7 +169,7 @@ export default function AdminSettings() {
             </div>
           </div>
 
-          {/* معاينة المعادلة */}
+          {/* Live Preview */}
           <div className="p-5 rounded-2xl bg-primary/5 border border-primary/20">
             <div className="flex items-center gap-2 mb-3">
               <RefreshCw className="h-4 w-4 text-primary" />
@@ -161,22 +177,35 @@ export default function AdminSettings() {
             </div>
             <div className="space-y-1.5 text-sm">
               {[
-                ['🛒 Product Price', '$100.00'],
-                [`✈️ Shipping (2 lbs × $${shippingRate})`, `$${(2 * Number(shippingRate)).toFixed(2)}`],
-                [`🏛️ Customs (${customsRate}%)`, `$${(100 * Number(customsRate) / 100).toFixed(2)}`],
-                [`⚙️ Service Fee`, `$${Number(serviceFee).toFixed(2)}`],
-              ].map(([label, value]) => (
-                <div key={label} className="flex justify-between">
+                ['🛒 Product (market)', `${A.toLocaleString()} IQD`, `$${productUSD} × ${mRate.toLocaleString()}`],
+                ['📦 Shipping', `${shippingIQD.toLocaleString()} IQD`, `${weightLbs} lbs × $${sRate} × ${mRate.toLocaleString()}`],
+                ['⚙️ Service Fee', `${serviceFeeIQD.toLocaleString()} IQD`, `$${sFee} × ${mRate.toLocaleString()}`],
+              ].map(([label, value, detail]) => (
+                <div key={label as string} className="flex justify-between">
                   <span className="text-muted-foreground">{label}</span>
-                  <span>{value}</span>
+                  <div className="text-right">
+                    <span>{value}</span>
+                    <span className="text-xs text-muted-foreground ml-2">({detail})</span>
+                  </div>
                 </div>
               ))}
+
               <div className="border-t pt-2 mt-2 flex justify-between font-bold">
-                <span>Total</span>
+                <span>D — Customer Pays</span>
                 <div className="text-right">
-                  <p className="text-primary">${preview.total}</p>
-                  <p className="text-xs text-muted-foreground font-normal">{preview.iqd} IQD</p>
+                  <p className="text-primary">{Math.round(D).toLocaleString()} IQD</p>
+                  <p className="text-xs text-muted-foreground font-normal">${(D / mRate).toFixed(2)} USD</p>
                 </div>
+              </div>
+
+              <div className="flex justify-between text-muted-foreground">
+                <span>E — Official Price</span>
+                <span>{Math.round(E).toLocaleString()} IQD</span>
+              </div>
+
+              <div className="flex justify-between font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 px-3 py-2 rounded-lg -mx-1">
+                <span>🏛️ Customs (D − E)</span>
+                <span>{Math.round(customsIQD).toLocaleString()} IQD</span>
               </div>
             </div>
           </div>
