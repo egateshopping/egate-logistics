@@ -65,6 +65,7 @@ const SERVICE_FEE = 2;
 const USD_TO_AED = 3.67;
 
 export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps) {
+  const { settings } = useAppSettings();
   const [isOpen, setIsOpen] = useState(false);
   const [isPricingDialogOpen, setIsPricingDialogOpen] = useState(false);
   const [isTrackingDialogOpen, setIsTrackingDialogOpen] = useState(false);
