@@ -12,6 +12,7 @@ import { supabase } from '@/lib/supabase';
 import { getStatusLabel, getStatusColor } from '@/lib/supabase';
 import type { OrderStatus } from '@/lib/supabase';
 import { format } from 'date-fns';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 interface ShipmentOrder {
   id: string;
@@ -48,6 +49,7 @@ export default function ShipmentDetails() {
   const { shipmentId } = useParams<{ shipmentId: string }>();
   const navigate = useNavigate();
   const { user, isLoading: authLoading } = useAuth();
+  const { isRtl } = useLanguage();
   const [shipment, setShipment] = useState<ShipmentInfo | null>(null);
   const [orders, setOrders] = useState<ShipmentOrder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -103,10 +105,10 @@ export default function ShipmentDetails() {
 
   return (
     <Layout>
-      <div className="container py-8 max-w-3xl">
+      <div className="container py-8 max-w-3xl" dir={isRtl ? 'rtl' : 'ltr'}>
         <Button variant="ghost" onClick={() => navigate(-1)} className="mb-6">
-          <ArrowLeft className="h-4 w-4 mr-2" />
-          Back
+          <ArrowLeft className={`h-4 w-4 ${isRtl ? 'ml-2 rotate-180' : 'mr-2'}`} />
+          {isRtl ? 'رجوع' : 'Back'}
         </Button>
 
         {/* Shipment Header */}
