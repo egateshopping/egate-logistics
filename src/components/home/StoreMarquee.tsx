@@ -55,8 +55,10 @@ export function StoreMarquee() {
             <div key={`${store.name}-${index}`}
               className="flex-shrink-0 flex items-center justify-center mx-4 px-8 py-4 bg-card border border-border/50 rounded-xl hover:border-primary/30 hover:shadow-soft transition-all cursor-pointer min-w-[160px] h-20">
               {store.logo ? (
-                <img src={store.logo} alt={`${store.name} logo`}
-                  className="h-8 w-auto max-w-[120px] object-contain" />
+                <div className="bg-white rounded-xl p-3 flex items-center justify-center">
+                  <img src={store.logo} alt={`${store.name} logo`}
+                    className="h-8 w-auto max-w-[120px] object-contain" />
+                </div>
               ) : (
                 <span className="font-bold text-lg text-primary">{store.name}</span>
               )}
