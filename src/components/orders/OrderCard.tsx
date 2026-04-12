@@ -52,7 +52,7 @@ export function OrderCard({ order, onUpdate }: OrderCardProps) {
 
   const totalAmount = Number(order.total_amount) || 0;
   const totalIqd = totalAmount > 0
-    ? Math.round(totalAmount * settings.usdToIqd).toLocaleString() + ' IQD'
+    ? Math.round(totalAmount * settings.marketRate).toLocaleString() + ' IQD'
     : null;
 
   // #16 — اقتطاع اسم المنتج الطويل

@@ -2,17 +2,15 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 
 interface AppSettings {
-  usdToIqd: number;
-  marketRate: number;
-  officialRate: number;
+  marketRate: number;      // سعر السوق — لحساب ما يدفعه الزبون
+  officialRate: number;    // السعر الرسمي — لحساب الجمارك
   shippingRatePerLb: number;
   minShipping: number;
   customsRate: number;
   serviceFee: number;
 }
 
-const DEFAULT_SETTINGS: AppSettings = {
-  usdToIqd: 1500,
+const DEFAULT: AppSettings = {
   marketRate: 1500,
   officialRate: 1320,
   shippingRatePerLb: 10,
@@ -22,68 +20,70 @@ const DEFAULT_SETTINGS: AppSettings = {
 };
 
 export function useAppSettings() {
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    fetchSettings();
-  }, []);
+  useEffect(() => { fetchSettings(); }, []);
 
   const fetchSettings = async () => {
     const { data } = await supabase.from('app_settings').select('key, value');
     if (data) {
-      const s = { ...DEFAULT_SETTINGS };
+      const s = { ...DEFAULT };
       data.forEach(({ key, value }) => {
-        const num = parseFloat(value);
-        if (key === 'usd_to_iqd') s.usdToIqd = num;
-        if (key === 'market_rate') s.marketRate = num;
-        if (key === 'official_rate') s.officialRate = num;
-        if (key === 'shipping_rate_per_lb') s.shippingRatePerLb = num;
-        if (key === 'min_shipping') s.minShipping = num;
-        if (key === 'customs_rate') s.customsRate = num;
-        if (key === 'service_fee') s.serviceFee = num;
+        const n = parseFloat(value);
+        if (key === 'market_rate')         s.marketRate = n;
+        if (key === 'official_rate')       s.officialRate = n;
+        if (key === 'shipping_rate_per_lb') s.shippingRatePerLb = n;
+        if (key === 'min_shipping')        s.minShipping = n;
+        if (key === 'customs_rate')        s.customsRate = n;
+        if (key === 'service_fee')         s.serviceFee = n;
       });
       setSettings(s);
     }
     setIsLoading(false);
   };
 
-  const formatIqd = (usd: number) =>
-    Math.round(usd * settings.marketRate).toLocaleString() + ' IQD';
-
-  const calcPricing = (productPrice: number, weightLbs: number) => {
-    const shipping = weightLbs < 0.5
-      ? settings.minShipping
-      : parseFloat((weightLbs * settings.shippingRatePerLb).toFixed(2));
-    const customs = parseFloat((productPrice * (settings.customsRate / 100)).toFixed(2));
-    const total = parseFloat((productPrice + shipping + customs + settings.serviceFee).toFixed(2));
-    return { shipping, customs, serviceFee: settings.serviceFee, total };
-  };
+  // ── المعادلة الجديدة ─────────────────────────────────────
+  // P  = سعر المنتج بالدولار
+  // C  = الوزن بالرطل
+  // X  = سعر الشحن لكل رطل ($)
+  //
+  // A  = P × marketRate
+  // B  = P × officialRate
+  // D  = (A × 1.1) + (C × X × marketRate)  + (serviceFee × marketRate)
+  // E  = (B × 1.1) + (C × X × officialRate) + (serviceFee × officialRate)
+  // جمارك IQD = D - E
+  // الزبون يدفع = D
 
   const calcPricingIQD = (productPriceUSD: number, weightLbs: number) => {
-    const { marketRate, officialRate, shippingRatePerLb, serviceFee } = settings;
+    const { marketRate, officialRate, shippingRatePerLb, minShipping, serviceFee } = settings;
+
+    const shipping = weightLbs < 0.5 ? minShipping : weightLbs * shippingRatePerLb;
 
     const A = productPriceUSD * marketRate;
     const B = productPriceUSD * officialRate;
-    const shippingIQD = weightLbs * shippingRatePerLb * marketRate;
-    const serviceFeeIQD = serviceFee * marketRate;
 
-    const D = (A * 1.1) + shippingIQD + serviceFeeIQD;
-    const E = (B * 1.1) + (weightLbs * shippingRatePerLb * officialRate) + (serviceFee * officialRate);
-    const customsIQD = D - E;
-    const totalIQD = D;
-    const totalUSD = D / marketRate;
+    const D = (A * 1.1) + (shipping * marketRate)  + (serviceFee * marketRate);
+    const E = (B * 1.1) + (shipping * officialRate) + (serviceFee * officialRate);
+
+    const customsIQD  = Math.round(D - E);
+    const totalIQD    = Math.round(D);
+    const totalUSD    = parseFloat((D / marketRate).toFixed(2));
+    const shippingIQD = Math.round(shipping * marketRate);
+    const productIQD  = Math.round(A);
 
     return {
-      productIQD: A,
-      productOfficialIQD: B,
+      productIQD,
       shippingIQD,
-      serviceFeeIQD,
-      customsIQD: Math.round(customsIQD),
-      totalIQD: Math.round(totalIQD),
-      totalUSD: parseFloat(totalUSD.toFixed(2)),
+      customsIQD,
+      serviceFeeIQD: Math.round(serviceFee * marketRate),
+      totalIQD,
+      totalUSD,
     };
   };
 
-  return { settings, isLoading, formatIqd, calcPricing, calcPricingIQD };
+  const formatIqd = (usd: number) =>
+    Math.round(usd * settings.marketRate).toLocaleString() + ' IQD';
+
+  return { settings, isLoading, formatIqd, calcPricingIQD };
 }

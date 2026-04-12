@@ -262,7 +262,7 @@ export default function Dashboard() {
                     <div className="text-right">
                       <p className="font-bold text-primary">${shipment.total_cost?.toFixed(2)}</p>
                       <p className="text-xs text-muted-foreground">
-                        {Math.round(shipment.total_cost * settings.usdToIqd).toLocaleString()} IQD
+                        {Math.round(shipment.total_cost * settings.marketRate).toLocaleString()} IQD
                       </p>
                     </div>
                   </div>
