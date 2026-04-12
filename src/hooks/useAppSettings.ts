@@ -3,6 +3,8 @@ import { supabase } from '@/lib/supabase';
 
 interface AppSettings {
   usdToIqd: number;
+  marketRate: number;
+  officialRate: number;
   shippingRatePerLb: number;
   minShipping: number;
   customsRate: number;
@@ -11,6 +13,8 @@ interface AppSettings {
 
 const DEFAULT_SETTINGS: AppSettings = {
   usdToIqd: 1500,
+  marketRate: 1500,
+  officialRate: 1320,
   shippingRatePerLb: 10,
   minShipping: 8,
   customsRate: 10,
