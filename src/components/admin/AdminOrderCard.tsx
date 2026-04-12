@@ -33,6 +33,7 @@ import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import type { Order, OrderStatus, Profile } from "@/lib/supabase";
 import { getStatusLabel } from "@/lib/supabase";
+import { useAppSettings } from "@/hooks/useAppSettings";
 
 interface AdminOrderCardProps {
   order: Order;
