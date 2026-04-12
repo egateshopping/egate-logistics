@@ -389,7 +389,7 @@ export default function OrderDetails() {
                     <p className="text-xs text-muted-foreground">Remaining on Delivery</p>
                     <p className="font-bold text-warning">${Number(o.remaining_amount).toFixed(2)}</p>
                     <p className="text-xs text-muted-foreground">
-                      {Math.round(Number(o.remaining_amount) * settings.usdToIqd).toLocaleString()} IQD
+                      {Math.round(Number(o.remaining_amount) * settings.marketRate).toLocaleString()} IQD
                     </p>
                   </div>
                 </div>
