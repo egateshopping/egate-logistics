@@ -6,8 +6,8 @@
 (() => {
   const AR = document.documentElement.lang === 'ar';
   const T = AR
-    ? { calc: 'نحسب السعر الواصل…', done: 'هذا السعر الواصل لرابطك. الأسعار بالدولار الأمريكي.', review: 'يحتاج هذا الرابط مراجعة من فريقنا. أرسله عبر واتساب ونرد عليك بالسعر.', busy: 'طلبات كثيرة في وقت قصير. حاول بعد دقائق.', lb: 'رطل', est: 'تقدير' }
-    : { calc: 'Calculating the landed price…', done: 'This is the landed price for your link, in US dollars.', review: 'This link needs a check by our team. Send it on WhatsApp and we reply with the price.', busy: 'Too many requests in a short time. Try again in a few minutes.', lb: 'lb', est: 'estimate' };
+    ? { calc: 'نحسب السعر الواصل…', src: { confirmed: 'وزن مؤكد من فريقنا', store: 'الوزن من صفحة المتجر', cache: 'وزن محفوظ لهذا الرابط', category: 'تقدير حسب فئة المنتج' }, done: 'هذا السعر الواصل لرابطك. الأسعار بالدولار الأمريكي.', review: 'يحتاج هذا الرابط مراجعة من فريقنا. أرسله عبر واتساب ونرد عليك بالسعر.', busy: 'طلبات كثيرة في وقت قصير. حاول بعد دقائق.', lb: 'رطل', est: 'تقدير' }
+    : { calc: 'Calculating the landed price…', src: { confirmed: 'Weight confirmed by our team', store: 'Weight from the store page', cache: 'Saved weight for this link', category: 'Estimate by product category' }, done: 'This is the landed price for your link, in US dollars.', review: 'This link needs a check by our team. Send it on WhatsApp and we reply with the price.', busy: 'Too many requests in a short time. Try again in a few minutes.', lb: 'lb', est: 'estimate' };
   const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const iqd = n => Number(n).toLocaleString('en-US') + (AR ? ' د.ع' : ' IQD');
   const valid = v => /^https?:\/\/\S+\.\S+/i.test(v);
@@ -37,6 +37,8 @@
       el.replaceWith(span);
     };
     if (q.title) set('title', q.title);
+    const badge = card.querySelector('[data-q-badge]');
+    if (badge && T.src[q.weight.source]) badge.textContent = T.src[q.weight.source];
     const logo = card.querySelector('[data-q="logo"]');
     if (logo) logo.hidden = true;
     set('weight', `${q.weight.actual_lb} ${T.lb}`);
