@@ -1,0 +1,107 @@
+// Egate Shopping link forms.
+// The hero form on the shopping page asks the quote function for the landed price and fills the quote card.
+// If the function is unreachable, or the link needs a person (no price or weight found), the form falls back
+// to WhatsApp with the link in the message, as before. Compact forms on other pages open the shopping page
+// with ?link=, where the price is calculated on arrival.
+(() => {
+  const AR = document.documentElement.lang === 'ar';
+  const T = AR
+    ? { calc: 'نحسب السعر الواصل…', done: 'هذا السعر الواصل لرابطك. الأسعار بالدولار الأمريكي.', review: 'يحتاج هذا الرابط مراجعة من فريقنا. أرسله عبر واتساب ونرد عليك بالسعر.', busy: 'طلبات كثيرة في وقت قصير. حاول بعد دقائق.', lb: 'رطل', est: 'تقدير' }
+    : { calc: 'Calculating the landed price…', done: 'This is the landed price for your link, in US dollars.', review: 'This link needs a check by our team. Send it on WhatsApp and we reply with the price.', busy: 'Too many requests in a short time. Try again in a few minutes.', lb: 'lb', est: 'estimate' };
+  const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const iqd = n => Number(n).toLocaleString('en-US') + (AR ? ' د.ع' : ' IQD');
+  const valid = v => /^https?:\/\/\S+\.\S+/i.test(v);
+
+  function showError(form, input, error) {
+    input.setAttribute('aria-invalid', 'true');
+    error.hidden = false;
+    input.focus();
+  }
+
+  // a link the visitor taps: a window opened after a network wait is blocked by most browsers
+  function offerWhatsApp(order, message) {
+    const target = new URL(order.href.split('?')[0]);
+    target.searchParams.set('text', message);
+    order.href = target.href;
+    order.hidden = false;
+  }
+
+  function fill(card, q) {
+    const set = (key, text) => {
+      const el = card.querySelector(`[data-q="${key}"]`);
+      if (!el) return;
+      const span = document.createElement('span');
+      span.className = 'q__value';
+      span.dataset.q = key;
+      span.textContent = text;
+      el.replaceWith(span);
+    };
+    if (q.title) set('title', q.title);
+    const logo = card.querySelector('[data-q="logo"]');
+    if (logo) logo.hidden = true;
+    set('weight', `${q.weight.actual_lb} ${T.lb}`);
+    set('chargeable', `${q.weight.chargeable_lb} ${T.lb}${q.weight.estimated ? ` · ${T.est}` : ''}`);
+    set('product', money(q.lines.product_usd));
+    set('shipping', money(q.lines.shipping_usd));
+    set('customs', money(q.lines.customs_usd));
+    set('fee', money(q.lines.fee_usd));
+    set('total', q.total_iqd ? `${money(q.total_usd)} · ${iqd(q.total_iqd)}` : money(q.total_usd));
+    card.classList.add('is-live');
+    card.removeAttribute('role');
+    card.removeAttribute('aria-label');
+  }
+
+  async function quote(form, value) {
+    const status = form.querySelector('[data-q-status]');
+    const order = form.querySelector('[data-q-order]');
+    const card = document.querySelector('[data-quote]');
+    const button = form.querySelector('button[type="submit"]');
+    status.textContent = T.calc;
+    order.hidden = true;
+    button.disabled = true;
+    try {
+      const res = await fetch(form.dataset.quoteEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: value, quantity: 1 }),
+      });
+      if (res.status === 429) { status.textContent = T.busy; return; }
+      const q = await res.json();
+      if (!res.ok || q.needs_review || !q.lines) throw new Error('review');
+      if (card) fill(card, q);
+      status.textContent = T.done;
+      const msg = form.dataset.orderMessage.replace('{url}', value).replace('{qty}', '1')
+        .replace('{total}', money(q.total_usd)).replace('{id}', q.quote_id || '');
+      offerWhatsApp(order, msg);
+    } catch {
+      status.textContent = T.review;
+      offerWhatsApp(order, form.dataset.message.replace('{url}', value));
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  document.querySelectorAll('[data-link-form]').forEach(form => {
+    const input = form.querySelector('input[type="url"]');
+    const error = form.querySelector('.field__error');
+    const clear = () => { input.removeAttribute('aria-invalid'); error.hidden = true; };
+    input.addEventListener('input', () => { if (input.getAttribute('aria-invalid')) clear(); });
+
+    form.addEventListener('submit', event => {
+      const value = input.value.trim();
+      if (!valid(value)) { event.preventDefault(); showError(form, input, error); return; }
+      clear();
+      if (form.dataset.quoteEndpoint) {
+        event.preventDefault();
+        quote(form, value);
+      }
+      // a compact form goes to the shopping page natively, with ?link=
+    });
+
+    // arriving from a compact form: price the link at once
+    if (form.dataset.quoteEndpoint) {
+      const link = new URLSearchParams(location.search).get('link');
+      if (link && valid(link)) { input.value = link; quote(form, link); }
+    }
+  });
+})();
