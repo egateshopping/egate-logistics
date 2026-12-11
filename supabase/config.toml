@@ -1,1 +1,5 @@
 project_id = "bmyrmlsqlxdmpiznjqbb"
+
+# the marketing site calls this without a sign-in; the function rate-limits each visitor
+[functions.quote]
+verify_jwt = false
