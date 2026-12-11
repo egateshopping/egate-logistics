@@ -44,6 +44,12 @@ async function callFunction(name: string, body: unknown) {
   return await res.json().catch(() => null);
 }
 
+// store pages often return HTML entities in titles (&#x27; &amp; ...)
+const decode = (t: string | null) => t && t
+  .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+  .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+  .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
 const num = (v: unknown) => {
   const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(/[^0-9.]/g, ""));
   return Number.isFinite(n) && n > 0 ? n : null;
@@ -110,6 +116,7 @@ Deno.serve(async (req) => {
 
   // ---- price, same rule as the order card
   const needsReview = price === null || weight === null || !dims;
+  title = decode(title);
   let out: Record<string, unknown> = { title, image, quantity, needs_review: needsReview };
   if (!needsReview) {
     const volumetric = dims![0] * dims![1] * dims![2] / s.volumetric_divisor;
