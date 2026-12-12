@@ -3,7 +3,7 @@
 // Where the weight and box come from, best first (deterministic first, AI only to pick a category):
 //   1. confirmed  product_memory: weighed and measured at our warehouse (same link, or same Amazon ASIN)
 //   2. cache      product_cache: an earlier reading of this link (30 days)
-//   3. store      Amazon link: Scrapingdog Amazon API, package dimensions and weight
+//   3. store      Amazon link: the provider's Amazon API (Scrape.do or Scrapingdog), package dimensions and weight
 //   4. other_store any other link: find the same product on Amazon through a Google search,
 //                 then read its package data; failing that, weights and sizes in the search snippets
 //   5. category   title keywords against category_defaults (realistic shipping boxes)
@@ -26,7 +26,11 @@ const CORS = {
 };
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+// Scraping provider: Scrape.do (SCRAPEDO_TOKEN) is used when set, otherwise Scrapingdog (SCRAPINGDOG_API_KEY)
+const SCRAPEDO = Deno.env.get("SCRAPEDO_TOKEN") ?? "";
 const SCRAPINGDOG = Deno.env.get("SCRAPINGDOG_API_KEY") ?? "";
+const HAS_PROVIDER = !!(SCRAPEDO || SCRAPINGDOG);
+const errText = async (res: Response | null) => res ? `${res.status}${res.ok ? "" : " " + (await res.clone().text()).slice(0, 200)}` : "no response";
 const OPENAI = Deno.env.get("OPENAI_API_KEY") ?? "";
 const db = createClient(SUPABASE_URL, SERVICE_KEY);
 const RATE_LIMIT = 10, RATE_WINDOW_MIN = 10, CACHE_DAYS = 30, PRICE_HOURS = 36;
@@ -95,10 +99,12 @@ function parseBox(text: string): Box {
 
 // Amazon product: prefer the package rows (what actually ships) over the product rows
 async function amazonPackage(asin: string) {
-  if (!SCRAPINGDOG) return null;
-  const res = await fetch(`https://api.scrapingdog.com/amazon/product?api_key=${SCRAPINGDOG}&domain=com&asin=${asin}&country=us`,
-    { signal: AbortSignal.timeout(25000) }).catch(() => null);
-  console.log(`amazon ${asin}: ${res ? res.status : "no response"}${res && !res.ok ? " " + (await res.clone().text()).slice(0, 200) : ""}`);
+  if (!HAS_PROVIDER) return null;
+  const endpoint = SCRAPEDO
+    ? `https://api.scrape.do/plugin/amazon/pdp?token=${SCRAPEDO}&asin=${asin}&geocode=US`
+    : `https://api.scrapingdog.com/amazon/product?api_key=${SCRAPINGDOG}&domain=com&asin=${asin}&country=us`;
+  const res = await fetch(endpoint, { signal: AbortSignal.timeout(30000) }).catch(() => null);
+  console.log(`amazon ${asin}: ${await errText(res)}`);
   if (!res || !res.ok) return null;
   const p = await res.json().catch(() => null);
   if (!p) return null;
@@ -111,28 +117,34 @@ async function amazonPackage(asin: string) {
     }
   };
   collect(p.product_information ?? {}); collect(p.product_details ?? {}); collect(p.technical_details ?? {});
+  collect(p.specifications ?? {}); collect(p.additional_details ?? {});
   const pick = (re: RegExp) => rows.filter(([k]) => re.test(k)).map(([, v]) => v).join(" ; ");
   const pkg = parseBox(pick(/package dimensions|package weight|shipping weight/));
-  const item = parseBox(pick(/product dimensions|item dimensions|item weight|weight/));
+  const item = parseBox(pick(/product dimensions|item dimensions|dimensions|item weight|weight/));
   const box: Box = { weight: pkg.weight ?? item.weight, dims: pkg.dims ?? item.dims };
+  const firstImage = Array.isArray(p.images) ? (typeof p.images[0] === "string" ? p.images[0] : p.images[0]?.url) : null;
   return {
-    title: (p.title as string) ?? null,
+    title: (p.name ?? p.title ?? null) as string | null,
     price: num(p.price) ?? num(p.final_price) ?? num(p.list_price),
-    image: (p.images?.[0] ?? p.main_image ?? null) as string | null,
+    image: (firstImage ?? p.thumbnail ?? p.main_image ?? null) as string | null,
     box,
     from_package: !!(pkg.weight || pkg.dims),
   };
 }
 
 async function google(query: string) {
-  if (!SCRAPINGDOG) return [];
-  const res = await fetch(`https://api.scrapingdog.com/google?api_key=${SCRAPINGDOG}&country=us&query=${encodeURIComponent(query)}`,
-    { signal: AbortSignal.timeout(20000) }).catch(() => null);
-  console.log(`google: ${res ? res.status : "no response"}${res && !res.ok ? " " + (await res.clone().text()).slice(0, 200) : ""}`);
+  if (!HAS_PROVIDER) return [];
+  const endpoint = SCRAPEDO
+    ? `https://api.scrape.do/plugin/google/search?token=${SCRAPEDO}&q=${encodeURIComponent(query)}&gl=us&hl=en`
+    : `https://api.scrapingdog.com/google?api_key=${SCRAPINGDOG}&country=us&query=${encodeURIComponent(query)}`;
+  const res = await fetch(endpoint, { signal: AbortSignal.timeout(25000) }).catch(() => null);
+  console.log(`google: ${await errText(res)}`);
   if (!res || !res.ok) return [];
   const j = await res.json().catch(() => null);
-  console.log(`google results: ${(j?.organic_results ?? []).length}`);
-  return (j?.organic_results ?? []) as { title?: string; link?: string; snippet?: string }[];
+  const results = ((j?.organic_results ?? []) as Record<string, string>[])
+    .map((r) => ({ title: r.title, link: r.link ?? r.url, snippet: r.snippet ?? r.description }));
+  console.log(`google results: ${results.length}`);
+  return results as { title?: string; link?: string; snippet?: string }[];
 }
 
 // The same product elsewhere: Amazon's package data first, then numbers in search snippets
@@ -187,14 +199,18 @@ function readPage(html: string) {
 
 // When a store blocks direct reads: the page through Scrapingdog, ordinary proxy first, then premium
 async function pageViaProxy(url: string) {
-  if (!SCRAPINGDOG) return null;
-  for (const extra of ["&dynamic=false", "&dynamic=false&premium=true"]) {
-    const res = await fetch(`https://api.scrapingdog.com/scrape?api_key=${SCRAPINGDOG}&url=${encodeURIComponent(url)}${extra}`,
-      { signal: AbortSignal.timeout(30000) }).catch(() => null);
-    if (!res || !res.ok) { console.log(`proxy${extra}: ${res ? res.status + " " + (await res.text()).slice(0, 200) : "no response"}`); continue; }
+  if (!HAS_PROVIDER) return null;
+  const attempts = SCRAPEDO
+    ? [`https://api.scrape.do/?token=${SCRAPEDO}&url=${encodeURIComponent(url)}`,
+       `https://api.scrape.do/?token=${SCRAPEDO}&url=${encodeURIComponent(url)}&super=true`]
+    : [`https://api.scrapingdog.com/scrape?api_key=${SCRAPINGDOG}&url=${encodeURIComponent(url)}&dynamic=false`,
+       `https://api.scrapingdog.com/scrape?api_key=${SCRAPINGDOG}&url=${encodeURIComponent(url)}&dynamic=false&premium=true`];
+  for (const [i, endpoint] of attempts.entries()) {
+    const res = await fetch(endpoint, { signal: AbortSignal.timeout(30000) }).catch(() => null);
+    if (!res || !res.ok) { console.log(`proxy ${i ? "premium" : "basic"}: ${await errText(res)}`); continue; }
     const html = await res.text();
     const page = readPage(html);
-    console.log(`proxy${extra}: ${res.status}, ${html.length} chars, price ${page.price}`);
+    console.log(`proxy ${i ? "premium" : "basic"}: ${res.status}, ${html.length} chars, price ${page.price}`);
     if (page.price) return page;
   }
   return null;
