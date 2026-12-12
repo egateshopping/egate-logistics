@@ -98,6 +98,7 @@ async function amazonPackage(asin: string) {
   if (!SCRAPINGDOG) return null;
   const res = await fetch(`https://api.scrapingdog.com/amazon/product?api_key=${SCRAPINGDOG}&domain=com&asin=${asin}&country=us`,
     { signal: AbortSignal.timeout(25000) }).catch(() => null);
+  console.log(`amazon ${asin}: ${res ? res.status : "no response"}`);
   if (!res || !res.ok) return null;
   const p = await res.json().catch(() => null);
   if (!p) return null;
@@ -127,8 +128,10 @@ async function google(query: string) {
   if (!SCRAPINGDOG) return [];
   const res = await fetch(`https://api.scrapingdog.com/google?api_key=${SCRAPINGDOG}&country=us&query=${encodeURIComponent(query)}`,
     { signal: AbortSignal.timeout(20000) }).catch(() => null);
+  console.log(`google: ${res ? res.status : "no response"}`);
   if (!res || !res.ok) return [];
   const j = await res.json().catch(() => null);
+  console.log(`google results: ${(j?.organic_results ?? []).length}`);
   return (j?.organic_results ?? []) as { title?: string; link?: string; snippet?: string }[];
 }
 
@@ -188,8 +191,10 @@ async function pageViaProxy(url: string) {
   for (const extra of ["&dynamic=false", "&dynamic=false&premium=true"]) {
     const res = await fetch(`https://api.scrapingdog.com/scrape?api_key=${SCRAPINGDOG}&url=${encodeURIComponent(url)}${extra}`,
       { signal: AbortSignal.timeout(30000) }).catch(() => null);
-    if (!res || !res.ok) continue;
-    const page = readPage(await res.text());
+    if (!res || !res.ok) { console.log(`proxy${extra}: ${res ? res.status : "no response"}`); continue; }
+    const html = await res.text();
+    const page = readPage(html);
+    console.log(`proxy${extra}: ${res.status}, ${html.length} chars, price ${page.price}`);
     if (page.price) return page;
   }
   return null;
