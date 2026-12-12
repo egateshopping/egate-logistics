@@ -42,6 +42,11 @@ const DEFAULTS: Record<string, number> = {
 type Box = { weight: number | null; dims: [number, number, number] | null };
 type Category = { category_name: string; default_weight_lbs: number; default_length: number; default_width: number; default_height: number; keywords: string[] };
 
+// Every quote gets one time budget so a slow store or provider can never keep the visitor waiting
+const QUOTE_BUDGET_MS = 28000;
+const left = (dl: number) => dl - Date.now();
+const within = (dl: number, cap: number) => AbortSignal.timeout(Math.max(500, Math.min(cap, left(dl))));
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -104,12 +109,12 @@ function parseBox(text: string): Box {
 }
 
 // Amazon product: prefer the package rows (what actually ships) over the product rows
-async function amazonPackage(asin: string) {
-  if (!HAS_PROVIDER) return null;
+async function amazonPackage(asin: string, dl: number) {
+  if (!HAS_PROVIDER || left(dl) < 3000) return null;
   const endpoint = SCRAPEDO
     ? `https://api.scrape.do/plugin/amazon/pdp?token=${SCRAPEDO}&asin=${asin}&geocode=US&include_html=true`
     : `https://api.scrapingdog.com/amazon/product?api_key=${SCRAPINGDOG}&domain=com&asin=${asin}&country=us`;
-  const res = await fetch(endpoint, { signal: AbortSignal.timeout(30000) }).catch(() => null);
+  const res = await fetch(endpoint, { signal: within(dl, 20000) }).catch(() => null);
   console.log(`amazon ${asin}: ${await errText(res)}`);
   if (!res || !res.ok) return null;
   const p = await res.json().catch(() => null);
@@ -161,12 +166,12 @@ async function amazonPackage(asin: string) {
   };
 }
 
-async function google(query: string) {
-  if (!HAS_PROVIDER) return [];
+async function google(query: string, dl: number) {
+  if (!HAS_PROVIDER || left(dl) < 3000) return [];
   const endpoint = SCRAPEDO
     ? `https://api.scrape.do/plugin/google/search?token=${SCRAPEDO}&q=${encodeURIComponent(query)}&gl=us&hl=en`
     : `https://api.scrapingdog.com/google?api_key=${SCRAPINGDOG}&country=us&query=${encodeURIComponent(query)}`;
-  const res = await fetch(endpoint, { signal: AbortSignal.timeout(25000) }).catch(() => null);
+  const res = await fetch(endpoint, { signal: within(dl, 15000) }).catch(() => null);
   console.log(`google: ${await errText(res)}`);
   if (!res || !res.ok) return [];
   const j = await res.json().catch(() => null);
@@ -177,9 +182,9 @@ async function google(query: string) {
 }
 
 // The same product elsewhere: Amazon's package data first, then numbers in search snippets
-async function otherStores(title: string, skipAsin: string | null = null): Promise<{ box: Box; asin: string | null; via: string } | null> {
+async function otherStores(title: string, skipAsin: string | null, dl: number): Promise<{ box: Box; asin: string | null; via: string } | null> {
   const clean = title.replace(/\s*[|–-]\s*(nike|adidas|macy'?s|walmart|target|ebay|amazon)[^|]*$/i, "").slice(0, 120);
-  const results = await google(`${clean} site:amazon.com`);
+  const results = await google(`${clean} site:amazon.com`, dl);
   for (const r of results.slice(0, 3)) {
     const asin = r.link?.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})/i)?.[1]?.toUpperCase();
     if (!asin || asin === skipAsin) continue;
@@ -187,10 +192,10 @@ async function otherStores(title: string, skipAsin: string | null = null): Promi
     if (known?.weight && known.length_in) {
       return { box: { weight: Number(known.weight), dims: [Number(known.length_in), Number(known.width_in), Number(known.height_in)] }, asin, via: "warehouse" };
     }
-    const a = await amazonPackage(asin);
+    const a = await amazonPackage(asin, dl);
     if (a && a.box.weight && a.box.dims) return { box: a.box, asin, via: "amazon" };
   }
-  const snippets = await google(`${clean} shipping weight dimensions`);
+  const snippets = await google(`${clean} shipping weight dimensions`, dl);
   for (const r of snippets) {
     const box = parseBox(`${r.title ?? ""} ${r.snippet ?? ""}`);
     if (box.weight && box.dims) return { box, asin: null, via: "snippet" };
@@ -227,15 +232,16 @@ function readPage(html: string) {
 }
 
 // When a store blocks direct reads: the page through Scrapingdog, ordinary proxy first, then premium
-async function pageViaProxy(url: string) {
-  if (!HAS_PROVIDER) return null;
+async function pageViaProxy(url: string, dl: number) {
+  if (!HAS_PROVIDER || left(dl) < 3000) return null;
   const attempts = SCRAPEDO
     ? [`https://api.scrape.do/?token=${SCRAPEDO}&url=${encodeURIComponent(url)}`,
        `https://api.scrape.do/?token=${SCRAPEDO}&url=${encodeURIComponent(url)}&super=true`]
     : [`https://api.scrapingdog.com/scrape?api_key=${SCRAPINGDOG}&url=${encodeURIComponent(url)}&dynamic=false`,
        `https://api.scrapingdog.com/scrape?api_key=${SCRAPINGDOG}&url=${encodeURIComponent(url)}&dynamic=false&premium=true`];
   for (const [i, endpoint] of attempts.entries()) {
-    const res = await fetch(endpoint, { signal: AbortSignal.timeout(30000) }).catch(() => null);
+    if (left(dl) < 3000) break;
+    const res = await fetch(endpoint, { signal: within(dl, 20000) }).catch(() => null);
     if (!res || !res.ok) { console.log(`proxy ${i ? "premium" : "basic"}: ${await errText(res)}`); continue; }
     const html = await res.text();
     const page = readPage(html);
@@ -246,9 +252,9 @@ async function pageViaProxy(url: string) {
 }
 
 // Last resort for the price: a search result from the same store that shows it
-async function priceFromSearch(title: string, url: string) {
+async function priceFromSearch(title: string, url: string, dl: number) {
   const host = new URL(url).hostname.replace(/^www\./, "");
-  const results = await google(`${title} site:${host}`);
+  const results = await google(`${title} site:${host}`, dl);
   for (const r of results) {
     if (!r.link || !r.link.includes(host)) continue;
     const m = `${r.title ?? ""} ${r.snippet ?? ""}`.match(/\$\s?(\d{1,5}(?:,\d{3})*(?:\.\d{2})?)/);
@@ -268,8 +274,8 @@ function matchCategory(title: string, cats: Category[]) {
 }
 
 // Only when no keyword matched: the model picks one of our category names, nothing else
-async function aiCategory(title: string, cats: Category[]) {
-  if (!OPENAI || !title) return null;
+async function aiCategory(title: string, cats: Category[], dl: number) {
+  if (!OPENAI || !title || left(dl) < 2000) return null;
   const names = cats.map((c) => c.category_name);
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
@@ -285,7 +291,7 @@ async function aiCategory(title: string, cats: Category[]) {
         type: "object", additionalProperties: false, required: ["category"],
         properties: { category: { type: "string", enum: names } } } } },
     }),
-    signal: AbortSignal.timeout(15000),
+    signal: within(dl, 8000),
   }).catch(() => null);
   if (!res || !res.ok) return null;
   try {
@@ -294,12 +300,12 @@ async function aiCategory(title: string, cats: Category[]) {
   } catch { return null; }
 }
 
-async function callFunction(name: string, body: unknown) {
+async function callFunction(name: string, body: unknown, dl: number) {
   const res = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${SERVICE_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(25000),
+    signal: within(dl, 12000),
   }).catch(() => null);
   if (!res || !res.ok) return null;
   return await res.json().catch(() => null);
@@ -319,6 +325,7 @@ Deno.serve(async (req) => {
     return json({ error: "invalid_link" }, 400);
   }
 
+  const dl = Date.now() + QUOTE_BUDGET_MS;
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
   const clientHash = await sha256(`${Deno.env.get("RATE_SALT") ?? "egate"}:${ip}`);
   const since = new Date(Date.now() - RATE_WINDOW_MIN * 60_000).toISOString();
@@ -364,7 +371,7 @@ Deno.serve(async (req) => {
 
   // title, price and picture from the store page (free, per-store handlers)
   if (!title || price === null) {
-    const meta = await callFunction("fetch-metadata", { url });
+    const meta = await callFunction("fetch-metadata", { url }, dl);
     if (meta && meta.title !== "Manual Entry Required") {
       title ??= meta.title ?? null; image ??= meta.image ?? null;
       if (price === null && num(meta.price)) { price = num(meta.price); priceSource = "store"; }
@@ -373,7 +380,7 @@ Deno.serve(async (req) => {
 
   // 3. Amazon link: its own package data
   if (!done() && asin) {
-    const a = await amazonPackage(asin);
+    const a = await amazonPackage(asin, dl);
     if (a) {
       title ??= a.title; image ??= a.image;
       if (price === null && a.price) { price = a.price; priceSource = "store"; }
@@ -383,19 +390,19 @@ Deno.serve(async (req) => {
 
   // store blocked the direct read: through the proxy, then a search result from the same store
   if (price === null) {
-    const p = await pageViaProxy(url);
+    const p = await pageViaProxy(url, dl);
     if (p) { price = p.price; priceSource = "store_proxy"; title ??= p.title; image ??= p.image; }
   }
   title = decode(title);
   if (price === null && title) {
-    const p = await priceFromSearch(title, url);
+    const p = await priceFromSearch(title, url, dl);
     if (p) { price = p; priceSource = "search"; }
   }
   if (price === null && mem?.price) { price = num(mem.price); priceSource = "warehouse_record"; }
 
   // 4. the same product on other stores
   if (!done() && title) {
-    const o = await otherStores(title, asin);
+    const o = await otherStores(title, asin, dl);
     if (o) { box = o.box; source = o.via === "warehouse" ? "confirmed" : "other_store"; }
   }
 
@@ -404,7 +411,7 @@ Deno.serve(async (req) => {
     const list = (cats ?? []) as Category[];
     let c = matchCategory(title, list);
     let how = "category";
-    if (!c) { c = await aiCategory(title, list); how = "ai"; }
+    if (!c) { c = await aiCategory(title, list, dl); how = "ai"; }
     c ??= list.find((x) => x.category_name === "other") ?? null;
     if (c) {
       box = { weight: box.weight ?? Number(c.default_weight_lbs), dims: box.dims ?? [Number(c.default_length), Number(c.default_width), Number(c.default_height)] };

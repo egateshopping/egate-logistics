@@ -94,13 +94,20 @@
     order.hidden = true;
     button.disabled = true;
     form.setAttribute('aria-busy', 'true');
-    if (card) card.classList.add('is-loading');
+    if (card) {
+      card.classList.add('is-loading');
+      // a new link starts from a clean card: no figures from the previous product
+      card.querySelectorAll('.q__value').forEach(el => { el.textContent = '—'; });
+    }
     const stop = startProgress(form, status);
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 40000);
     try {
       const res = await fetch(form.dataset.quoteEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: value, quantity: 1 }),
+        signal: abort.signal,
       });
       if (res.status === 429) { status.textContent = T.busy; return; }
       const q = await res.json();
@@ -116,7 +123,10 @@
       status.textContent = T.review;
       offerWhatsApp(order, form.dataset.message.replace('{url}', value));
     } finally {
+      clearTimeout(timer);
       stop();
+      // a refresh after this shows a fresh page, not the same link again
+      if (location.search.includes('link=')) history.replaceState(null, '', location.pathname + location.hash);
       if (card) card.classList.remove('is-loading');
       form.removeAttribute('aria-busy');
       button.disabled = false;
@@ -140,10 +150,12 @@
       // a compact form goes to the shopping page natively, with ?link=
     });
 
-    // arriving from a compact form: price the link at once
+    // arriving from a compact form: price the link at once; otherwise start empty
+    // (browsers refill fields after a refresh, which made an old link look current)
     if (form.dataset.quoteEndpoint) {
       const link = new URLSearchParams(location.search).get('link');
       if (link && valid(link)) { input.value = link; quote(form, link); }
+      else input.value = '';
     }
   });
 })();
