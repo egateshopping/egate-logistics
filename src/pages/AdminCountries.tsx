@@ -24,6 +24,42 @@ type Country = {
 };
 type Member = { user_id: string; email: string; full_name: string | null; role: string };
 type Usage = { provider: string; day: string; credits: number; calls: number };
+type StoreShip = { host: string; name: string; fee_usd: number | null; free_over_usd: number | null; note: string | null; is_active: boolean; checked_at: string | null };
+
+// US shipping from a store to our warehouse: fee under the threshold, free from the threshold.
+function StoreShipRow({ r, ar, onSaved }: { r: StoreShip; ar: boolean; onSaved: () => void }) {
+  const [fee, setFee] = useState(r.fee_usd === null ? '' : String(r.fee_usd));
+  const [over, setOver] = useState(r.free_over_usd === null ? '' : String(r.free_over_usd));
+  const [note, setNote] = useState(r.note ?? '');
+  const [active, setActive] = useState(r.is_active);
+  const [saving, setSaving] = useState(false);
+  const opt = (v: string) => (v.trim() === '' ? null : Number(v));
+  const save = async () => {
+    const f = opt(fee), o = opt(over);
+    if ((f !== null && (!Number.isFinite(f) || f < 0)) || (o !== null && (!Number.isFinite(o) || o < 0))) { toast.error('Check the numbers'); return; }
+    setSaving(true);
+    const { error } = await untyped.from('store_shipping').update({
+      fee_usd: f, free_over_usd: o, note: note || null, is_active: active, checked_at: new Date().toISOString().slice(0, 10), updated_at: new Date().toISOString(),
+    }).eq('host', r.host);
+    setSaving(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success(ar ? 'تم الحفظ' : 'Saved');
+    onSaved();
+  };
+  return (
+    <div className="grid items-end gap-3 rounded-xl border border-border p-3 sm:grid-cols-[1.2fr_0.8fr_0.8fr_2fr_auto_auto]">
+      <div>
+        <p className="text-sm font-medium">{r.host === '*' ? (ar ? 'كل المتاجر الأخرى' : 'All other stores') : r.name}</p>
+        <p className="text-xs text-muted-foreground">{r.host === '*' ? (ar ? 'الافتراضي' : 'default') : r.host}{r.checked_at ? ` · ${r.checked_at}` : ''}</p>
+      </div>
+      <div className="space-y-1"><Label className="text-xs">{ar ? 'الأجرة $' : 'Fee $'}</Label><Input inputMode="decimal" value={fee} placeholder={ar ? 'الافتراضي' : 'default'} onChange={(e) => setFee(e.target.value)} /></div>
+      <div className="space-y-1"><Label className="text-xs">{ar ? 'مجاني من $' : 'Free from $'}</Label><Input inputMode="decimal" value={over} placeholder="—" onChange={(e) => setOver(e.target.value)} /></div>
+      <div className="space-y-1"><Label className="text-xs">{ar ? 'ملاحظة' : 'Note'}</Label><Input value={note} onChange={(e) => setNote(e.target.value)} /></div>
+      <Switch checked={active} onCheckedChange={setActive} aria-label={ar ? 'مفعّل' : 'Active'} />
+      <Button size="sm" onClick={save} disabled={saving}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : (ar ? 'حفظ' : 'Save')}</Button>
+    </div>
+  );
+}
 
 const GLOBAL_KEYS = ['shipping_rate_per_lb', 'min_shipping', 'customs_rate', 'service_fee', 'quote_safety_margin',
   'scrapedo_daily_credit_cap', 'easyparser_monthly_credit_cap'] as const;
@@ -122,6 +158,9 @@ export default function AdminCountries() {
   const [usage, setUsage] = useState<Usage[]>([]);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('warehouse');
+  const [ships, setShips] = useState<StoreShip[]>([]);
+  const [newHost, setNewHost] = useState('');
+  const [newName, setNewName] = useState('');
 
   const load = async () => {
     const monthStart = new Date(); monthStart.setDate(1);
@@ -131,6 +170,8 @@ export default function AdminCountries() {
       untyped.rpc('admin_team'),
       untyped.from('provider_usage').select('*').gte('day', monthStart.toISOString().slice(0, 10)),
     ]);
+    const { data: sh } = await untyped.from('store_shipping').select('*').order('host');
+    setShips(((sh as StoreShip[]) ?? []).sort((a, b) => (a.host === '*' ? -1 : b.host === '*' ? 1 : a.name.localeCompare(b.name))));
     setCountries((c.data as Country[]) ?? []);
     const next = { ...GLOBAL_DEFAULTS };
     for (const r of (s.data as { key: string; value: string }[]) ?? []) next[r.key] = r.value;
@@ -208,6 +249,26 @@ export default function AdminCountries() {
             <Button onClick={saveGlobal} disabled={savingGlobal} className="gap-2">
               {savingGlobal ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{t.save}
             </Button>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-5 space-y-3">
+          <h2 className="font-semibold">{lang === 'ar' ? 'الشحن داخل أمريكا إلى مستودعنا' : 'US shipping to our warehouse'}</h2>
+          <p className="text-sm text-muted-foreground">
+            {lang === 'ar'
+              ? 'يُضاف إلى السعر الواصل. إن ذكر الإعلان أجرة الشحن كما في eBay تُستخدم، وإلا فقاعدة المتجر: مجاني من الحد، وإلا الأجرة. الخانة الفارغة تعني الافتراضي.'
+              : 'Added to the landed price. A listing that states its shipping, as on eBay, is used as is; otherwise the store rule: free from the threshold, else the fee. Empty means the default.'}
+          </p>
+          {ships.map((r) => <StoreShipRow key={`${r.host}-${r.checked_at}`} r={r} ar={lang === 'ar'} onSaved={load} />)}
+          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] items-end pt-2">
+            <div className="space-y-1"><Label className="text-xs">{lang === 'ar' ? 'نطاق المتجر' : 'Store domain'}</Label><Input value={newHost} placeholder="zara.com" onChange={(e) => setNewHost(e.target.value)} /></div>
+            <div className="space-y-1"><Label className="text-xs">{lang === 'ar' ? 'الاسم' : 'Name'}</Label><Input value={newName} placeholder="Zara" onChange={(e) => setNewName(e.target.value)} /></div>
+            <Button variant="outline" disabled={!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(newHost.trim().toLowerCase()) || !newName.trim()} onClick={async () => {
+              const host = newHost.trim().toLowerCase().replace(/^www\./, '');
+              const { error } = await untyped.from('store_shipping').insert({ host, name: newName.trim(), checked_at: new Date().toISOString().slice(0, 10) });
+              if (error) { toast.error(error.message); return; }
+              setNewHost(''); setNewName(''); load();
+            }}>{lang === 'ar' ? 'إضافة متجر' : 'Add store'}</Button>
           </div>
         </section>
 

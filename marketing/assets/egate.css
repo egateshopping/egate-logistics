@@ -177,3 +177,6 @@ html[dir="rtl"] .link::after { content: "\2190"; }
 .link-form__country { height: 40px; min-width: 200px; padding-inline: 12px 32px; background: var(--p-bg); color: var(--p-ink);
   border: 1px solid var(--line-strong); border-radius: var(--r-sm); font: inherit; font-size: 16px; }
 .quote .q__value small { color: inherit; opacity: .75; font-weight: 400; }
+
+/* the note under a price row: where the US shipping figure comes from */
+.q__line .q__sub { display: block; font-size: 12px; font-weight: 400; color: var(--p-muted); }

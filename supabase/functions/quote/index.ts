@@ -271,7 +271,7 @@ async function otherStores(title: string, skipAsin: string | null, dl: number): 
 
 // Price, title and picture from a product page's own markup: JSON-LD offers, then price meta tags
 function readPage(html: string) {
-  let price: number | null = null, title: string | null = null, image: string | null = null;
+  let price: number | null = null, title: string | null = null, image: string | null = null, shipping: number | null = null;
   for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
       const data = JSON.parse(m[1]);
@@ -285,6 +285,10 @@ function readPage(html: string) {
           if (!o) continue;
           const cur = o.priceCurrency ?? o.priceSpecification?.priceCurrency ?? "USD";
           const p = num(o.price ?? o.lowPrice ?? o.priceSpecification?.price);
+          // the listing's US shipping (schema.org OfferShippingDetails), e.g. eBay
+          const sd = Array.isArray(o.shippingDetails) ? o.shippingDetails[0] : o.shippingDetails;
+          const rate = sd?.shippingRate?.value ?? sd?.shippingRate?.price;
+          if (shipping === null && rate !== undefined && (sd?.shippingRate?.currency ?? "USD") === "USD") shipping = Number(rate) || 0;
           if (p && cur === "USD") { price ??= p; break; }
         }
       }
@@ -294,7 +298,7 @@ function readPage(html: string) {
   price ??= num(html.match(/itemprop=["']price["'][^>]+content=["']([\d.,]+)/i)?.[1]);
   title ??= html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)/i)?.[1] ?? null;
   image ??= html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)/i)?.[1] ?? null;
-  return { price, title, image };
+  return { price, title, image, shipping };
 }
 
 // When a store blocks direct reads: the page through the proxy, ordinary first, then premium. A store that has
@@ -431,6 +435,7 @@ Deno.serve(async (req) => {
   let title: string | null = null, price: number | null = null, image: string | null = null;
   let box: Box = { weight: null, dims: null };
   let source = "", category: string | null = null, fromCache = false, priceSource = "", priceCached = false, logistics = false;
+  let pageShipping: number | null = null;
   const done = () => box.weight !== null && box.dims !== null;
 
   // 1. measured at our warehouse
@@ -447,6 +452,7 @@ Deno.serve(async (req) => {
     const { data: c } = await db.from("product_cache").select("*").eq("url_key", key).maybeSingle();
     if (c?.price_usd && c.price_at && Date.now() - new Date(c.price_at).getTime() < PRICE_HOURS * 3_600_000) {
       price ??= num(c.price_usd); priceSource = c.price_source ?? "cache"; priceCached = true;
+      if (c.shipping_usd !== null && c.shipping_usd !== undefined) pageShipping = Number(c.shipping_usd);
     }
     // real readings are kept 30 days; an estimate 7 days, so the paid search is not repeated for every visitor
     const real = c && (c.source === "store" || c.source === "other_store");
@@ -463,6 +469,7 @@ Deno.serve(async (req) => {
     if (meta && meta.title !== "Manual Entry Required") {
       title ??= meta.title ?? null; image ??= meta.image ?? null;
       if (price === null && num(meta.price)) { price = num(meta.price); priceSource = "store"; }
+      if (pageShipping === null && meta.shipping !== undefined && meta.shipping !== null && Number.isFinite(Number(meta.shipping))) pageShipping = Number(meta.shipping);
     }
   }
 
@@ -483,7 +490,7 @@ Deno.serve(async (req) => {
   // store blocked the direct read: through the proxy, then a search result from the same store
   if (price === null) {
     const p = await pageViaProxy(url, dl);
-    if (p) { price = p.price; priceSource = "store_proxy"; title ??= p.title; image ??= p.image; }
+    if (p) { price = p.price; priceSource = "store_proxy"; title ??= p.title; image ??= p.image; if (pageShipping === null) pageShipping = p.shipping; }
   }
   title = decode(title);
   if (price === null && title) {
@@ -520,7 +527,7 @@ Deno.serve(async (req) => {
   }
 
   if (price !== null && !priceCached && priceSource && priceSource !== "warehouse_record") {
-    await db.from("product_cache").upsert({ url, url_key: key, price_usd: price, price_source: priceSource, price_at: new Date().toISOString() },
+    await db.from("product_cache").upsert({ url, url_key: key, price_usd: price, price_source: priceSource, price_at: new Date().toISOString(), shipping_usd: pageShipping },
       { onConflict: "url" });
   }
 
@@ -542,6 +549,20 @@ Deno.serve(async (req) => {
   }
   const returnable = !(category && NON_RETURNABLE_CATEGORIES.has(category)) && !NON_RETURNABLE_STORE.test(new URL(url).hostname);
 
+  // ---- US shipping from the store to our warehouse: the listing's own figure, else the store's rule, else the default
+  const host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+  const { data: shipRules } = await db.from("store_shipping").select("host, name, fee_usd, free_over_usd").eq("is_active", true);
+  const anyRule = (shipRules ?? []).find((r) => r.host === "*");
+  const storeRule = (shipRules ?? []).find((r) => r.host !== "*" && (host === r.host || host.endsWith("." + r.host)));
+  const domesticFor = (itemTotal: number) => {
+    if (pageShipping !== null) return { usd: pageShipping, source: "listing", free_over_usd: null as number | null };
+    const rule = storeRule ?? anyRule;
+    const freeOver = rule?.free_over_usd !== null && rule?.free_over_usd !== undefined ? Number(rule.free_over_usd) : null;
+    if (freeOver !== null && itemTotal >= freeOver) return { usd: 0, source: storeRule ? "store_rule" : "default", free_over_usd: freeOver };
+    const fee = rule?.fee_usd ?? anyRule?.fee_usd ?? 0;
+    return { usd: Number(fee), source: storeRule ? "store_rule" : "default", free_over_usd: freeOver };
+  };
+
   // ---- price
   const needsReview = price === null || !done();
   let out: Record<string, unknown> = { title, image, quantity, needs_review: needsReview, price_source: priceSource || null };
@@ -550,7 +571,8 @@ Deno.serve(async (req) => {
       const shipping = chargeable < 0.5 ? s.min_shipping : chargeable * s.shipping_rate_per_lb;
       const item = price! * quantity;
       const customs = item * s.customs_rate / 100;
-      return { shipping, item, customs, total: item + shipping + customs + s.service_fee };
+      const domestic = domesticFor(item).usd;
+      return { shipping, item, customs, domestic, total: item + domestic + shipping + customs + s.service_fee };
     };
     const volumetric = box.dims![0] * box.dims![1] * box.dims![2] / s.volumetric_divisor;
     let chargeable = Math.max(box.weight!, volumetric) * quantity;
@@ -568,7 +590,8 @@ Deno.serve(async (req) => {
       // policy: lighter -> refund the difference; heavier than the ceiling -> the customer chooses to pay the
       // difference or get a refund, decided at the US warehouse before the flight. Not offered for non-returnables.
       returnable,
-      lines: { product_usd: r2(expected.item), shipping_usd: r2(expected.shipping), customs_usd: r2(expected.customs), fee_usd: r2(s.service_fee) },
+      lines: { product_usd: r2(expected.item), domestic_usd: r2(expected.domestic), shipping_usd: r2(expected.shipping), customs_usd: r2(expected.customs), fee_usd: r2(s.service_fee) },
+      domestic: { ...domesticFor(expected.item), store: storeRule?.name ?? null },
       total_usd: r2(expected.total),
       max_total_usd: r2(ceiling.total),
       ...(dest ? (() => {

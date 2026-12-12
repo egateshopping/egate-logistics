@@ -74,6 +74,17 @@ async function handleAmazon(url: string) {
 // ==========================================
 // 0.5. معالج eBay (Direct Fetch with OG tags) 🛒
 // ==========================================
+// The listing's US shipping cost: schema.org shippingDetails first, then the page's "Free shipping" or "US $X shipping".
+// null when the page does not say, so the quote falls back to the store rule.
+function ebayShipping(html: string): number | null {
+    const rate = html.match(/"shippingRate"\s*:\s*\{[^}]*?"value"\s*:\s*"?([0-9.]+)"?/i);
+    if (rate) return Number(rate[1]);
+    // only the listing's own "Shipping:" row counts; "Free shipping" also appears on other listings shown on the page
+    const row = html.match(/Shipping:\s*(?:<[^>]+>\s*){0,12}(Free|US\s*\$\s*[0-9]+(?:\.[0-9]{2})?)/i);
+    if (row) return /free/i.test(row[1]) ? 0 : Number(row[1].replace(/[^0-9.]/g, ""));
+    return null;
+}
+
 async function handleEbay(url: string) {
     console.log("⚡ Strategy: eBay Direct Fetch");
     try {
@@ -180,7 +191,7 @@ async function handleEbay(url: string) {
 
         console.log("✅ eBay extracted:", { title, image: image ? "found" : "not found", price });
         
-        return { title, description: "Imported from eBay", image, price, url };
+        return { title, description: "Imported from eBay", image, price, url, shipping: ebayShipping(html) };
     } catch (e) { 
         console.error("❌ eBay handler error:", e);
         return null; 
