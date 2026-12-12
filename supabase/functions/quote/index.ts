@@ -86,12 +86,18 @@ const toLb = (v: number, unit: string) => {
   return v;
 };
 
-// "13.5 x 9.2 x 5 inches; 2.1 Pounds" or "35 x 23 x 13 cm; 900 Grams"
+// "13.5 x 9.2 x 5 inches; 2.1 Pounds", "35 x 23 x 13 cm; 900 Grams", 'Size: 3.9" x 3.9" x 3.5"', "Weight: 304 g"
 function parseBox(text: string): Box {
-  const d = text.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(inches|inch|in\b|"|cm|centimeters)/i);
-  const w = text.match(/(\d+(?:\.\d+)?)\s*(pounds|pound|lbs|lb|ounces|ounce|oz|kilograms|kg|grams|g)\b/i);
-  const cm = d && /^c/i.test(d[4]);
-  const dims = d ? [+d[1], +d[2], +d[3]].map((x) => (cm ? x / 2.54 : x)) as [number, number, number] : null;
+  const n = String.raw`(\d+(?:\.\d+)?)`;
+  const u = String.raw`\s*(?:"|''|in\.?|inch(?:es)?|cm|mm|centimeters)?\s*`;
+  const d = text.match(new RegExp(`${n}${u}[x×*]\\s*${n}${u}[x×*]\\s*${n}\\s*("|''|in\\b|inch(?:es)?|cm|mm|centimeters)?`, "i"));
+  const w = text.match(/(\d+(?:\.\d+)?)\s*(pounds|pound|lbs|lb|ounces|ounce|oz|kilograms|kg|grams|gram|g)\b/i);
+  let dims: [number, number, number] | null = null;
+  if (d) {
+    const unit = (d[4] ?? text.match(/\b(cm|mm|centimeters|inches|inch)\b/i)?.[1] ?? "in").toLowerCase();
+    const k = unit.startsWith("mm") ? 25.4 : unit.startsWith("c") ? 2.54 : 1;
+    dims = [+d[1] / k, +d[2] / k, +d[3] / k];
+  }
   const weight = w ? toLb(parseFloat(w[1]), w[2]) : null;
   const sane = (weight === null || (weight > 0.02 && weight < 150)) && (!dims || dims.every((x) => x > 0.2 && x < 80));
   return sane ? { weight, dims } : { weight: null, dims: null };
@@ -119,8 +125,9 @@ async function amazonPackage(asin: string) {
   collect(p.product_information ?? {}); collect(p.product_details ?? {}); collect(p.technical_details ?? {});
   collect(p.specifications ?? {}); collect(p.additional_details ?? {});
   const pick = (re: RegExp) => rows.filter(([k]) => re.test(k)).map(([, v]) => v).join(" ; ");
+  console.log(`amazon ${asin} size rows: ${rows.filter(([k]) => /dimension|weight|size/.test(k)).map(([k, v]) => `${k}=${v}`).join(" | ").slice(0, 400) || "none"}`);
   const pkg = parseBox(pick(/package dimensions|package weight|shipping weight/));
-  const item = parseBox(pick(/product dimensions|item dimensions|dimensions|item weight|weight/));
+  const item = parseBox([pick(/dimensions|^size$|item size/), pick(/weight/)].join(" ; "));
   const box: Box = { weight: pkg.weight ?? item.weight, dims: pkg.dims ?? item.dims };
   const firstImage = Array.isArray(p.images) ? (typeof p.images[0] === "string" ? p.images[0] : p.images[0]?.url) : null;
   return {
