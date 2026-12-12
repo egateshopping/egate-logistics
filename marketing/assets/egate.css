@@ -112,7 +112,7 @@ html[dir="rtl"] .link-form__field input:placeholder-shown { padding-inline: 44px
 
 /* the language word: in the bar from 640, in the phone sheet below */
 .nav__item--lang { display: none; }
-@media (max-width: 639px) { .nav__lang { display: none; } .nav__item--lang { display: block; } }
+@media (max-width: 639px) { .nav__lang, .nav__account { display: none; } .nav__item--lang { display: block; } }
 /* tablet: a shorter photograph so a split stays one screen */
 @media (min-width: 640px) and (max-width: 1023px) { .develop, .frame--fixed { aspect-ratio: auto; height: 320px; } .logo-wall__grid { grid-auto-rows: 72px; } }
 
