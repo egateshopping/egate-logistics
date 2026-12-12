@@ -1,6 +1,9 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
 export { supabase };
+// for tables and functions added after the generated types (countries, warehouse_* functions, admin_team, ...)
+export const untyped = supabase as unknown as SupabaseClient;
 
 export type OrderStatus = 
   | 'pending_payment'

@@ -35,6 +35,17 @@ const EASYPARSER = Deno.env.get("EASYPARSER_API_KEY") ?? "";
 const errText = async (res: Response | null) => res ? `${res.status}${res.ok ? "" : " " + (await res.clone().text()).slice(0, 200)}` : "no response";
 const OPENAI = Deno.env.get("OPENAI_API_KEY") ?? "";
 const db = createClient(SUPABASE_URL, SERVICE_KEY);
+
+// Paid calls reserve their credits first; past the day's or month's cap set in the admin page the call is skipped
+// and the quote falls back to the next source (a category estimate at worst). Scrape.do: plugin 1, Google 10,
+// premium proxy 10 credits. Easyparser: 1 credit a request.
+async function reserve(provider: string, credits: number) {
+  const { data, error } = await db.rpc("reserve_credits", { p_provider: provider, p_credits: credits });
+  if (error) { console.log(`reserve ${provider}: ${error.message}`); return true; }
+  if (!data) console.log(`reserve ${provider}: cap reached, skipped`);
+  return data === true;
+}
+const scrapedoPaid = (credits: number) => SCRAPEDO ? reserve("scrapedo", credits) : Promise.resolve(true);
 const RATE_LIMIT = 10, RATE_WINDOW_MIN = 10, CACHE_DAYS = 30, ESTIMATE_DAYS = 7, PRICE_HOURS = 36;
 // Usually not returnable once bought: hygiene and fragrance items, and most eBay listings
 const NON_RETURNABLE_CATEGORIES = new Set(["perfume", "beauty", "underwear"]);
@@ -116,7 +127,7 @@ function parseBox(text: string): Box {
 
 // Amazon product: prefer the package rows (what actually ships) over the product rows
 async function amazonPackage(asin: string, dl: number) {
-  if (!HAS_PROVIDER || left(dl) < 3000) return null;
+  if (!HAS_PROVIDER || left(dl) < 3000 || !(await scrapedoPaid(1))) return null;
   const endpoint = SCRAPEDO
     ? `https://api.scrape.do/plugin/amazon/pdp?token=${SCRAPEDO}&asin=${asin}&geocode=US&include_html=true`
     : `https://api.scrapingdog.com/amazon/product?api_key=${SCRAPINGDOG}&domain=com&asin=${asin}&country=us`;
@@ -175,7 +186,7 @@ async function amazonPackage(asin: string, dl: number) {
 // Amazon package box from Easyparser's PACKAGE_DIMENSION operation. The result's exact shape is read defensively:
 // strings like "13.5 x 9.2 x 5 inches; 2.1 Pounds", or objects {length,width,height,unit} and {value,unit}.
 async function easyparserPackage(asin: string, dl: number): Promise<Box | null> {
-  if (!EASYPARSER || left(dl) < 3000) return null;
+  if (!EASYPARSER || left(dl) < 3000 || !(await reserve("easyparser", 1))) return null;
   const endpoint = `https://realtime.easyparser.com/v1/request?api_key=${EASYPARSER}&platform=AMZ&operation=PACKAGE_DIMENSION&domain=.com&asin=${asin}`;
   const res = await fetch(endpoint, { signal: within(dl, 15000) }).catch(() => null);
   console.log(`easyparser ${asin}: ${await errText(res)}`);
@@ -220,7 +231,7 @@ async function easyparserPackage(asin: string, dl: number): Promise<Box | null> 
 }
 
 async function google(query: string, dl: number) {
-  if (!HAS_PROVIDER || left(dl) < 3000) return [];
+  if (!HAS_PROVIDER || left(dl) < 3000 || !(await scrapedoPaid(10))) return [];
   const endpoint = SCRAPEDO
     ? `https://api.scrape.do/plugin/google/search?token=${SCRAPEDO}&q=${encodeURIComponent(query)}&gl=us&hl=en`
     : `https://api.scrapingdog.com/google?api_key=${SCRAPINGDOG}&country=us&query=${encodeURIComponent(query)}`;
@@ -286,21 +297,33 @@ function readPage(html: string) {
   return { price, title, image };
 }
 
-// When a store blocks direct reads: the page through Scrapingdog, ordinary proxy first, then premium
+// When a store blocks direct reads: the page through the proxy, ordinary first, then premium. A store that has
+// asked for premium once is remembered in store_fetch_rules, and later quotes go straight to premium.
 async function pageViaProxy(url: string, dl: number) {
   if (!HAS_PROVIDER || left(dl) < 3000) return null;
-  const attempts = SCRAPEDO
-    ? [`https://api.scrape.do/?token=${SCRAPEDO}&url=${encodeURIComponent(url)}`,
-       `https://api.scrape.do/?token=${SCRAPEDO}&url=${encodeURIComponent(url)}&super=true`]
-    : [`https://api.scrapingdog.com/scrape?api_key=${SCRAPINGDOG}&url=${encodeURIComponent(url)}&dynamic=false`,
-       `https://api.scrapingdog.com/scrape?api_key=${SCRAPINGDOG}&url=${encodeURIComponent(url)}&dynamic=false&premium=true`];
-  for (const [i, endpoint] of attempts.entries()) {
-    if (left(dl) < 3000) break;
-    const res = await fetch(endpoint, { signal: within(dl, 20000) }).catch(() => null);
-    if (!res || !res.ok) { console.log(`proxy ${i ? "premium" : "basic"}: ${await errText(res)}`); continue; }
+  const host = new URL(url).hostname.replace(/^www\./, "");
+  const { data: rule } = await db.from("store_fetch_rules").select("needs_premium").eq("host", host).maybeSingle();
+  const attempts = (SCRAPEDO
+    ? [{ premium: false, credits: 1, endpoint: `https://api.scrape.do/?token=${SCRAPEDO}&url=${encodeURIComponent(url)}` },
+       { premium: true, credits: 10, endpoint: `https://api.scrape.do/?token=${SCRAPEDO}&url=${encodeURIComponent(url)}&super=true` }]
+    : [{ premium: false, credits: 0, endpoint: `https://api.scrapingdog.com/scrape?api_key=${SCRAPINGDOG}&url=${encodeURIComponent(url)}&dynamic=false` },
+       { premium: true, credits: 0, endpoint: `https://api.scrapingdog.com/scrape?api_key=${SCRAPINGDOG}&url=${encodeURIComponent(url)}&dynamic=false&premium=true` }])
+    .filter((a) => a.premium || !rule?.needs_premium);
+  for (const a of attempts) {
+    const label = a.premium ? "premium" : "basic";
+    if (left(dl) < 3000 || !(await scrapedoPaid(a.credits))) break;
+    const res = await fetch(a.endpoint, { signal: within(dl, 20000) }).catch(() => null);
+    if (!res || !res.ok) {
+      const err = await errText(res);
+      console.log(`proxy ${label}: ${err}`);
+      if (!a.premium && /super=true|premium/i.test(err)) {
+        await db.from("store_fetch_rules").upsert({ host, needs_premium: true, updated_at: new Date().toISOString() });
+      }
+      continue;
+    }
     const html = await res.text();
     const page = readPage(html);
-    console.log(`proxy ${i ? "premium" : "basic"}: ${res.status}, ${html.length} chars, price ${page.price}`);
+    console.log(`proxy ${label}: ${res.status}, ${html.length} chars, price ${page.price}`);
     if (page.price) return page;
   }
   return null;

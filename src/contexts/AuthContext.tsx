@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabase';
+import { supabase, untyped } from '@/lib/supabase';
 import type { Profile } from '@/lib/supabase';
 
 interface AuthContextType {
@@ -8,6 +8,8 @@ interface AuthContextType {
   session: Session | null;
   profile: Profile | null;
   isAdmin: boolean;
+  isWarehouse: boolean;
+  role: 'admin' | 'warehouse' | 'user';
   isLoading: boolean;
   signUp: (email: string, password: string, fullName: string) => Promise<{ error: Error | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
@@ -21,7 +23,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [role, setRole] = useState<'admin' | 'warehouse' | 'user'>('user');
+  const isAdmin = role === 'admin';
+  const isWarehouse = role === 'warehouse';
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchProfile = async (userId: string) => {
@@ -35,13 +39,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(profileData as Profile);
     }
 
-    const { data: roleData } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', userId)
-      .single();
-    
-    setIsAdmin(roleData?.role === 'admin');
+    // a user can hold more than one role row; my_role() returns the strongest one
+    const { data: roleData } = await untyped.rpc('my_role');
+    setRole(roleData === 'admin' || roleData === 'warehouse' ? roleData : 'user');
   };
 
   const refreshProfile = async () => {
@@ -52,30 +52,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Set up auth state listener FIRST
+    // isLoading stays true until the role is known, so staff pages never bounce a staff member on refresh
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      (event, session) => {
         setSession(session);
         setUser(session?.user ?? null);
-        
         if (session?.user) {
           // Use setTimeout to avoid Supabase deadlock
-          setTimeout(() => fetchProfile(session.user.id), 0);
+          setTimeout(() => { fetchProfile(session.user.id).finally(() => setIsLoading(false)); }, 0);
         } else {
           setProfile(null);
-          setIsAdmin(false);
+          setRole('user');
+          setIsLoading(false);
         }
-        setIsLoading(false);
       }
     );
 
-    // Then get initial session
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
       setUser(session?.user ?? null);
       if (session?.user) {
-        fetchProfile(session.user.id);
+        fetchProfile(session.user.id).finally(() => setIsLoading(false));
+      } else {
+        setIsLoading(false);
       }
-      setIsLoading(false);
     });
 
     return () => subscription.unsubscribe();
@@ -101,7 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     await supabase.auth.signOut();
     setProfile(null);
-    setIsAdmin(false);
+    setRole('user');
   };
 
   return (
@@ -110,6 +110,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       profile,
       isAdmin,
+      isWarehouse,
+      role,
       isLoading,
       signUp,
       signIn,

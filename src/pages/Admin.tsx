@@ -141,7 +141,7 @@ export default function Admin() {
             <h1 className="text-2xl font-extrabold">Egate Control Panel</h1>
             <p className="text-muted-foreground mt-1 font-light">Manage orders, customers, and disputes</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Link to="/admin/shipments">
               <Button variant="outline" className="gap-2">
                 <Truck className="h-4 w-4" />
@@ -152,6 +152,18 @@ export default function Admin() {
               <Button variant="outline" className="gap-2">
                 <Scale className="h-4 w-4" />
                 Shipping Rules ⚖️
+              </Button>
+            </Link>
+            <Link to="/warehouse">
+              <Button variant="outline" className="gap-2">
+                <Truck className="h-4 w-4" />
+                Warehouse 🏷️
+              </Button>
+            </Link>
+            <Link to="/admin/settings/countries">
+              <Button variant="outline" className="gap-2">
+                <Scale className="h-4 w-4" />
+                Countries & Team 🌍
               </Button>
             </Link>
             <Link to="/admin/settings">

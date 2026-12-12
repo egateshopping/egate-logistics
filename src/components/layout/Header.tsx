@@ -1,5 +1,5 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { User, LogOut, LayoutDashboard, Store, ShieldCheck } from 'lucide-react';
+import { User, LogOut, LayoutDashboard, Store, ShieldCheck, Package } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -11,7 +11,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import egateLogo from '@/assets/egate-logo.png';
 
 export function Header() {
-  const { user, profile, isAdmin, signOut } = useAuth();
+  const { user, profile, isAdmin, isWarehouse, signOut } = useAuth();
   const { lang, setLang, t } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -47,6 +47,14 @@ export function Header() {
               </Button>
             </Link>
           )}
+          {(isAdmin || isWarehouse) && (
+            <Link to="/warehouse">
+              <Button variant={isActive('/warehouse') ? 'secondary' : 'ghost'} size="sm" className="text-sm">
+                <Package className="h-4 w-4 mr-1.5" />
+                {lang === 'ar' ? 'المخزن' : 'Warehouse'}
+              </Button>
+            </Link>
+          )}
           {isAdmin && (
             <Link to="/admin">
               <Button variant={isActive('/admin') ? 'secondary' : 'ghost'} size="sm" className="text-sm">
@@ -77,7 +85,7 @@ export function Header() {
             className="text-sm font-semibold px-3"
             title="Switch Language"
           >
-            {lang === 'en' ? '🇮🇶 عربي' : '🇺🇸 EN'}
+            {lang === 'en' ? 'عربي' : 'EN'}
           </Button>
 
           {user ? (
@@ -101,6 +109,12 @@ export function Header() {
                   <User className="h-4 w-4 mr-2" />
                   {t('profile')}
                 </DropdownMenuItem>
+                {(isAdmin || isWarehouse) && (
+                  <DropdownMenuItem onClick={() => navigate('/warehouse')}>
+                    <Package className="h-4 w-4 mr-2" />
+                    {lang === 'ar' ? 'المخزن' : 'Warehouse'}
+                  </DropdownMenuItem>
+                )}
                 {isAdmin && (
                   <DropdownMenuItem onClick={() => navigate('/admin')}>
                     <ShieldCheck className="h-4 w-4 mr-2" />

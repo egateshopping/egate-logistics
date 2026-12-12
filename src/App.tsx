@@ -18,6 +18,8 @@ import Admin from "./pages/Admin";
 import AdminWeightSettings from "./pages/AdminWeightSettings";
 import AdminShipments from "./pages/AdminShipments";
 import AdminSettings from "./pages/AdminSettings";
+import AdminCountries from "./pages/AdminCountries";
+import Warehouse from "./pages/Warehouse";
 import CustomerProfile from "./pages/CustomerProfile";
 import ShipmentDetails from "./pages/ShipmentDetails";
 import NotFound from "./pages/NotFound";
@@ -46,7 +48,9 @@ const App = () => (
               <Route path="/admin" element={<Admin />} />
               <Route path="/admin/shipments" element={<AdminShipments />} />
               <Route path="/admin/settings/weights" element={<AdminWeightSettings />} />
+              <Route path="/admin/settings/countries" element={<AdminCountries />} />
               <Route path="/admin/settings" element={<AdminSettings />} />
+              <Route path="/warehouse" element={<Warehouse />} />
               <Route path="/admin/customer/:userId" element={<CustomerProfile />} />
               <Route path="/shipment/:shipmentId" element={<ShipmentDetails />} />
               <Route path="/terms" element={<TermsOfService />} />
