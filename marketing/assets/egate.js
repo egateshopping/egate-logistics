@@ -9,7 +9,6 @@
     ? { calc: 'نحسب السعر الواصل…', steps: ['نقرأ صفحة المنتج في المتجر…', 'نبحث عن الوزن والأبعاد…', 'نبحث عن المنتج نفسه في متاجر أخرى…', 'نحسب الشحن والجمارك…', 'لحظات ونعرض السعر…'], src: { confirmed: 'وزن مقاس في مستودعنا', store: 'الوزن من صفحة المتجر', other_store: 'الوزن من متجر آخر يبيع المنتج نفسه', category: 'تقدير حسب فئة المنتج', ai: 'تقدير حسب نوع المنتج', cache: 'وزن محفوظ لهذا الرابط', suspect: 'تقدير: بيانات المتجر غير مؤكدة' }, done: 'هذا السعر الواصل لرابطك بالدولار الأمريكي.', doneMax: 'نزن الطرد في مستودعنا الأمريكي قبل الشحن: إن كان أخف نعيد لك الفرق، وإن تجاوز هذا الحد نخبرك أولًا، ولك أن تدفع الفرق أو تسترد مالك.', doneEstimate: 'سعر تقديري يُعدَّل حسب الوزن الفعلي في مستودعنا، لأن هذا النوع من المنتجات لا يُرجع عادة.', upTo: 'متوقع حتى', expected: 'المتوقع', review: 'يحتاج هذا الرابط مراجعة من فريقنا. أرسله عبر واتساب ونرد عليك بالسعر.', busy: 'طلبات كثيرة في وقت قصير. حاول بعد دقائق.', lb: 'رطل', est: 'تقدير' }
     : { calc: 'Calculating the landed price…', steps: ['Reading the product page…', 'Looking for the weight and size…', 'Checking other stores for the same product…', 'Working out freight and customs…', 'Almost there…'], src: { confirmed: 'Weighed at our warehouse', store: 'Weight from the store page', other_store: 'Weight from another store selling the same product', category: 'Estimate by product category', ai: 'Estimate by product type', cache: 'Saved weight for this link', suspect: 'Estimate: store figures look doubtful' }, done: 'This is the landed price for your link, in US dollars.', doneMax: 'We weigh the parcel at our US warehouse before it flies: if it is lighter we refund the difference; if it goes over this figure we tell you first, and you choose to pay the difference or get your money back.', doneEstimate: 'An estimate, adjusted to the actual weight at our warehouse, because items like this usually cannot be returned.', upTo: 'Expected up to', expected: 'expected', review: 'This link needs a check by our team. Send it on WhatsApp and we reply with the price.', busy: 'Too many requests in a short time. Try again in a few minutes.', lb: 'lb', est: 'estimate' };
   const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const iqd = n => Number(n).toLocaleString('en-US') + (AR ? ' د.ع' : ' IQD');
   const valid = v => /^https?:\/\/\S+\.\S+/i.test(v);
 
   function showError(form, input, error) {
@@ -50,9 +49,8 @@
     // a ceiling only where a return is possible; otherwise an honest estimate
     const capped = q.returnable !== false && q.max_total_usd && q.max_total_usd > q.total_usd;
     card.dataset.estimate = q.returnable === false && q.weight.estimated ? 'true' : 'false';
-    set('total', capped
-      ? `${T.upTo} ${money(q.max_total_usd)} · ${iqd(q.max_total_iqd)}`
-      : `${money(q.total_usd)} · ${iqd(q.total_iqd)}`);
+    // US dollars until the visitor's country and currency are chosen
+    set('total', capped ? `${T.upTo} ${money(q.max_total_usd)}` : money(q.total_usd));
     card.dataset.capped = capped ? 'true' : 'false';
     card.classList.add('is-live');
     card.removeAttribute('role');
