@@ -31,10 +31,15 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { supabase } from "@/lib/supabase";
+import { Stepper } from "@/components/staff/Stepper";
+import { ORDER_STEPS, orderStepIndex } from "@/components/staff/stages";
 import { toast } from "sonner";
 import type { Order, OrderStatus, Profile } from "@/lib/supabase";
 import { getStatusLabel } from "@/lib/supabase";
 import { useAppSettings } from "@/hooks/useAppSettings";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { loadCountries, findCountry, type CountryRow } from "@/hooks/useCurrency";
+import { stageOf } from "@/components/staff/stages";
 
 interface AdminOrderCardProps {
   order: Order;
@@ -53,6 +58,7 @@ const orderStatuses: OrderStatus[] = [
   "customs",
   "out_for_delivery",
   "delivered",
+  "under_investigation",
   "cancelled",
 ];
 
@@ -67,6 +73,28 @@ const USD_TO_AED = 3.67;
 
 export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps) {
   const { settings } = useAppSettings();
+  const ar = useLanguage().lang === "ar";
+  const [countries, setCountries] = useState<CountryRow[]>([]);
+  useEffect(() => { loadCountries().then(setCountries); }, []);
+  // the customer's own currency for the price message (falls back to dollars only)
+  const custCountry = findCountry(countries, (profile as { country?: string } | undefined)?.country);
+  const localText = (usd: number) => {
+    if (!custCountry) return "";
+    let n = usd * Number(custCountry.usd_rate);
+    if (custCountry.round_to) n = Math.ceil(n / Number(custCountry.round_to)) * Number(custCountry.round_to);
+    return ` (${n.toLocaleString("en-US", { minimumFractionDigits: custCountry.decimals, maximumFractionDigits: custCountry.decimals })} ${custCountry.currency})`;
+  };
+  // what the team does next with this order, in plain words
+  const NEXT: Record<string, [string, string]> = {
+    price: ["Next: set the price and send it to the customer", "التالي: ضع السعر وأرسله للعميل"],
+    payment: ["Next: confirm the payment when it arrives", "التالي: أكّد الدفع عند وصوله"],
+    buy: ["Next: buy from the store and add the US tracking number", "التالي: اشترِ من المتجر وأضف رقم التتبع الأمريكي"],
+    inbound: ["Next: receive it at the warehouse, weigh and measure", "التالي: استلمه في المخزن ثم زِنه وقِسه"],
+    warehouse: ["Next: add it to a shipment and send the tracking", "التالي: أضفه إلى شحنة وأرسل رقم التتبع"],
+    transit: ["Next: follow the tracking until delivery", "التالي: تابع التتبع حتى التسليم"],
+    issues: ["Next: review the customer's report", "التالي: راجع بلاغ العميل"],
+  };
+  const next = NEXT[stageOf(order)];
   const [isOpen, setIsOpen] = useState(false);
   const [isPricingDialogOpen, setIsPricingDialogOpen] = useState(false);
   const [isTrackingDialogOpen, setIsTrackingDialogOpen] = useState(false);
@@ -301,7 +329,7 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
       toast.error("No phone number");
       return;
     }
-    const { total, totalAED, remaining } = calcPricing();
+    const { total, remaining } = calcPricing();
     const name = profile.full_name || "Customer";
     const orderId = `#${order.id.slice(0, 8).toUpperCase()}`;
     const phone = profile.phone.replace(/[^0-9]/g, "");
@@ -312,23 +340,23 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
       msg =
         `Hi ${name} 👋\n\nYour order ${orderId} is ready!\n\n` +
         `🛒 Product: ${order.product_title || "Your Order"}\n` +
-        `💰 Total: $${total} (AED ${totalAED})\n` +
+        `💰 Total: $${total}${localText(total)}\n` +
         (depositPaid > 0 ? `✅ Deposit Paid: $${depositPaid}\n💳 Remaining: $${remaining}\n` : "") +
-        `\nPlease confirm to proceed. Thank you! 🙏\nEgate Shopping`;
+        `\nPlease confirm to proceed. Thank you! 🙏\nEgate International`;
     } else if (type === "tracking") {
       msg = `Hi ${name} 👋\n\nYour order ${orderId} has shipped! ✈️\n\n`;
       if (domesticTracking) msg += `📦 Domestic: ${domesticCarrier} — ${domesticTracking}\n`;
       if (internationalTracking) msg += `✈️ International: ${internationalCarrier} — ${internationalTracking}\n`;
       if (eta) msg += `📅 Expected: ${eta}\n`;
-      msg += `\nTrack at: https://www.17track.net\nEgate Shopping`;
+      msg += `\nTrack at: https://www.17track.net\nEgate International`;
     } else {
-      msg = `Hi ${name} 👋\n\nUpdate on your order ${orderId}:\nStatus: ${getStatusLabel(order.status)}\n\nThank you for choosing Egate Shopping!`;
+      msg = `Hi ${name} 👋\n\nUpdate on your order ${orderId}:\nStatus: ${getStatusLabel(order.status)}\n\nThank you for choosing Egate International!`;
     }
 
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, "_blank");
   };
 
-  const { shipping, customs, total, totalAED, chargeable, remaining } = calcPricing();
+  const { shipping, customs, total, chargeable, remaining } = calcPricing();
   const depositPaidSaved = Number((order as any).deposit_paid) || 0;
   const remainingSaved = Number((order as any).remaining_amount) || 0;
 
@@ -399,6 +427,18 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
               </div>
             )}
 
+            {next && (
+              <p className="mb-2 text-sm font-medium text-primary">{ar ? next[1] : next[0]}</p>
+            )}
+
+            {/* where the order is in its journey */}
+            {order.status !== 'cancelled' && order.status !== 'under_investigation' && (
+              <div className="mb-3 max-w-xl">
+                <Stepper steps={ORDER_STEPS.map((x) => (document.documentElement.lang === 'ar' ? x.ar : x.en))}
+                  current={Math.max(0, orderStepIndex(order.status))} />
+              </div>
+            )}
+
             {/* تفاصيل الطلب */}
             <div className="flex flex-wrap gap-3 p-2 bg-muted/50 rounded-lg text-sm mb-3">
               {order.color && (
@@ -459,7 +499,7 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
                 <DialogTrigger asChild>
                   <Button size="sm" className="gradient-accent border-0">
                     <DollarSign className="h-4 w-4 mr-1" />
-                    Set Price
+                    {ar ? "التسعير" : "Set price"}
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
@@ -593,7 +633,7 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
                         <span className="font-semibold">Total</span>
                         <div className="text-right">
                           <p className="font-semibold text-lg text-primary">${total}</p>
-                          <p className="text-xs text-muted-foreground">AED {totalAED}</p>
+                          {custCountry && <p className="text-xs text-muted-foreground">{localText(total).replace(/[()]/g, "").trim()}</p>}
                         </div>
                       </div>
                       {/* IQD breakdown */}
@@ -624,7 +664,7 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
               <Dialog open={isPaymentDialogOpen} onOpenChange={setIsPaymentDialogOpen}>
                 <DialogTrigger asChild>
                   <Button size="sm" variant="outline">
-                    💵 Deposit
+                    {ar ? "الدفعة" : "Payment"}
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="sm:max-w-sm">
@@ -685,7 +725,7 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
                 <DialogTrigger asChild>
                   <Button size="sm" variant="outline">
                     <Truck className="h-4 w-4 mr-1" />
-                    Tracking
+                    {ar ? "التتبع" : "Tracking"}
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="sm:max-w-md">
@@ -763,26 +803,22 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
               {/* WhatsApp */}
               {profile?.phone && (
                 <div className="flex gap-1">
-                  <Button size="sm" variant="ghost"
-                    className="text-success hover:text-success p-1 h-8"
-                    onClick={() => openWhatsApp("price")} title="Send Price">
-                    <MessageCircle className="h-4 w-4" />
-                    <span className="text-xs ml-1">💰</span>
+                  <Button size="sm" variant="outline"
+                    className="h-8 gap-1.5 border-success/40 text-success hover:text-success"
+                    onClick={() => openWhatsApp("price")}>
+                    <MessageCircle className="h-4 w-4" />{ar ? "إرسال السعر" : "Send price"}
                   </Button>
-                  <Button size="sm" variant="ghost"
-                    className="text-success hover:text-success p-1 h-8"
-                    onClick={() => openWhatsApp("tracking")} title="Send Tracking">
-                    <MessageCircle className="h-4 w-4" />
-                    <span className="text-xs ml-1">✈️</span>
+                  <Button size="sm" variant="outline"
+                    className="h-8 gap-1.5 border-success/40 text-success hover:text-success"
+                    onClick={() => openWhatsApp("tracking")}>
+                    <MessageCircle className="h-4 w-4" />{ar ? "إرسال التتبع" : "Send tracking"}
                   </Button>
                   {/* زر إشعار التأخير — #15 */}
                   <Dialog open={isDelayDialogOpen} onOpenChange={setIsDelayDialogOpen}>
                     <DialogTrigger asChild>
-                      <Button size="sm" variant="ghost"
-                        className="text-warning hover:text-warning p-1 h-8"
-                        title="Send Delay Notification">
-                        <MessageCircle className="h-4 w-4" />
-                        <span className="text-xs ml-1">⏰</span>
+                      <Button size="sm" variant="outline"
+                        className="h-8 gap-1.5 border-warning/40 text-warning hover:text-warning">
+                        <MessageCircle className="h-4 w-4" />{ar ? "إشعار تأخير" : "Delay notice"}
                       </Button>
                     </DialogTrigger>
                     <DialogContent className="sm:max-w-sm">

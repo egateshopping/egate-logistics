@@ -32,6 +32,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { Stepper } from '@/components/staff/Stepper';
+import { SHIPMENT_STEPS, shipmentStepIndex } from '@/components/staff/stages';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
@@ -339,6 +341,14 @@ export function AdminShipmentCard({ shipment, profile, ordersCount, packageCodes
                           {code}
                         </Badge>
                       ))}
+                    </div>
+                  )}
+
+                  {/* where the shipment is on its way */}
+                  {shipment.status !== 'Cancelled' && (
+                    <div className="mt-3 max-w-md">
+                      <Stepper steps={SHIPMENT_STEPS.map((x) => (document.documentElement.lang === 'ar' ? x.ar : x.en))}
+                        current={Math.max(0, shipmentStepIndex(shipment.status))} />
                     </div>
                   )}
 

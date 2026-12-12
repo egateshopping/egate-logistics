@@ -1,267 +1,159 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { 
-  Package, Users, AlertTriangle, Truck, Search, 
-  MessageCircle, Eye, CheckCircle, Clock, X, DollarSign, Scale
-} from 'lucide-react';
-import { Layout } from '@/components/layout/Layout';
+import { useEffect, useMemo } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowUpRight, Truck, Package, Wallet, AlertTriangle, Navigation, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/lib/supabase';
-import { AdminOrderCard } from '@/components/admin/AdminOrderCard';
-import { AdminDisputeCard } from '@/components/admin/AdminDisputeCard';
-import type { Order, Dispute, Profile } from '@/lib/supabase';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { StaffShell, StaffLoading } from '@/components/staff/StaffShell';
+import { Stepper } from '@/components/staff/Stepper';
+import { STAGES, stageOf, stageLabel, toneClass, SHIPMENT_STEPS, shipmentStepIndex, type StageKey } from '@/components/staff/stages';
+import { useAdminData } from '@/hooks/useAdminData';
+import { format } from 'date-fns';
 
-interface OrderWithProfile extends Order {
-  profiles?: Profile;
-}
+// The admin's start screen: what needs doing now, in the order the work happens,
+// then the shipments on the move and the latest orders.
 
-interface DisputeWithOrder extends Dispute {
-  orders?: Order;
-  profiles?: Profile;
-}
+const QUEUES: StageKey[] = ['price', 'payment', 'buy', 'inbound', 'warehouse', 'transit', 'issues'];
+const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
 export default function Admin() {
-  const { user, isAdmin, isLoading: authLoading } = useAuth();
+  const { user, isAdmin, isWarehouse, isLoading: authLoading } = useAuth();
+  const { lang } = useLanguage();
+  const ar = lang === 'ar';
   const navigate = useNavigate();
-  const [orders, setOrders] = useState<OrderWithProfile[]>([]);
-  const [disputes, setDisputes] = useState<DisputeWithOrder[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
+  const { orders, disputes, shipments, loading, reload } = useAdminData(isAdmin);
 
   useEffect(() => {
-    if (!authLoading && (!user || !isAdmin)) {
-      navigate('/');
-      return;
-    }
-    if (isAdmin) {
-      fetchData();
-    }
-  }, [user, isAdmin, authLoading]);
+    if (authLoading) return;
+    if (isWarehouse) { navigate('/warehouse'); return; }
+    if (!user || !isAdmin) navigate('/');
+  }, [authLoading, user, isAdmin, isWarehouse, navigate]);
 
-  const fetchData = async () => {
-    // Fetch orders
-    const { data: ordersData } = await supabase
-      .from('orders')
-      .select('*')
-      .order('created_at', { ascending: false });
+  const m = useMemo(() => {
+    const count: Record<string, number> = {};
+    for (const o of orders) { const k = stageOf(o); count[k] = (count[k] ?? 0) + 1; }
+    count.issues = (count.issues ?? 0) + disputes.length;
+    const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
+    const paidThisMonth = orders.filter((o) => o.is_paid && new Date(o.updated_at) >= monthStart)
+      .reduce((a, o) => a + Number(o.total_amount || 0), 0);
+    const awaiting = orders.filter((o) => stageOf(o) === 'payment').reduce((a, o) => a + Number(o.total_amount || 0), 0);
+    const moving = shipments.filter((s) => !['Delivered', 'Cancelled'].includes(s.status));
+    const open = QUEUES.reduce((a, k) => a + (count[k] ?? 0), 0);
+    return { count, paidThisMonth, awaiting, moving, open };
+  }, [orders, disputes, shipments]);
 
-    // Fetch profiles for orders
-    if (ordersData) {
-      const userIds = [...new Set(ordersData.map(o => o.user_id))];
-      const { data: profilesData } = await supabase
-        .from('profiles')
-        .select('*')
-        .in('user_id', userIds);
+  if (authLoading || loading) return <StaffLoading />;
 
-      const profileMap = new Map(profilesData?.map(p => [p.user_id, p]) || []);
-      const ordersWithProfiles = ordersData.map(o => ({
-        ...o,
-        profiles: profileMap.get(o.user_id),
-      }));
-      setOrders(ordersWithProfiles as OrderWithProfile[]);
-    }
-
-    // Fetch disputes with orders
-    const { data: disputesData } = await supabase
-      .from('disputes')
-      .select('*')
-      .eq('status', 'open')
-      .order('created_at', { ascending: false });
-
-    if (disputesData) {
-      const orderIds = [...new Set(disputesData.map(d => d.order_id))];
-      const userIds = [...new Set(disputesData.map(d => d.user_id))];
-      
-      const { data: ordersForDisputes } = await supabase
-        .from('orders')
-        .select('*')
-        .in('id', orderIds);
-
-      const { data: profilesForDisputes } = await supabase
-        .from('profiles')
-        .select('*')
-        .in('user_id', userIds);
-
-      const orderMap = new Map(ordersForDisputes?.map(o => [o.id, o]) || []);
-      const profileMap = new Map(profilesForDisputes?.map(p => [p.user_id, p]) || []);
-
-      const disputesWithData = disputesData.map(d => ({
-        ...d,
-        orders: orderMap.get(d.order_id),
-        profiles: profileMap.get(d.user_id),
-      }));
-      setDisputes(disputesWithData as DisputeWithOrder[]);
-    }
-
-    setIsLoading(false);
-  };
-
-  const stats = {
-    totalOrders: orders.length,
-    pendingPayment: orders.filter(o => o.status === 'pending_payment').length,
-    inProgress: orders.filter(o => !['pending_payment', 'delivered', 'cancelled'].includes(o.status)).length,
-    openDisputes: disputes.length,
-  };
-
-  const filteredOrders = orders.filter(o => {
-    if (!searchQuery) return true;
-    const query = searchQuery.toLowerCase();
-    return (
-      o.id.toLowerCase().includes(query) ||
-      o.product_title?.toLowerCase().includes(query) ||
-      o.profiles?.full_name?.toLowerCase().includes(query) ||
-      o.profiles?.phone?.includes(query)
-    );
-  });
-
-  if (authLoading || isLoading) {
-    return (
-      <Layout>
-        <div className="container py-12">
-          <div className="animate-pulse space-y-8">
-            <div className="h-32 bg-muted rounded-2xl" />
-            <div className="grid md:grid-cols-4 gap-4">
-              {[1, 2, 3, 4].map(i => <div key={i} className="h-24 bg-muted rounded-xl" />)}
-            </div>
-          </div>
-        </div>
-      </Layout>
-    );
-  }
+  const kpis = [
+    { icon: Package, label: ar ? 'طلبات مفتوحة' : 'Open orders', value: String(m.open) },
+    { icon: Wallet, label: ar ? 'بانتظار الدفع' : 'Awaiting payment', value: usd(m.awaiting) },
+    { icon: Wallet, label: ar ? 'مدفوع هذا الشهر' : 'Paid this month', value: usd(m.paidThisMonth) },
+    { icon: Truck, label: ar ? 'شحنات في الطريق' : 'Shipments moving', value: String(m.moving.length) },
+  ];
 
   return (
-    <Layout>
-      <div className="container py-8">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-2xl font-semibold">Egate Control Panel</h1>
-            <p className="text-muted-foreground mt-1">Manage orders, customers, and disputes</p>
+    <StaffShell
+      title={ar ? 'نظرة عامة' : 'Overview'}
+      subtitle={ar ? 'ما يحتاج إلى عمل الآن، بترتيب مراحل الطلب' : 'What needs doing now, in the order the work happens'}
+      actions={<Button variant="outline" size="sm" onClick={reload} className="gap-2"><RefreshCw className="h-4 w-4" />{ar ? 'تحديث' : 'Refresh'}</Button>}
+    >
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {kpis.map(({ icon: Icon, label, value }) => (
+          <div key={label} className="rounded-2xl border border-border bg-background p-4">
+            <Icon className="mb-3 h-4 w-4 text-muted-foreground" />
+            <p className="text-2xl font-semibold tabular-nums">{value}</p>
+            <p className="text-xs text-muted-foreground">{label}</p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Link to="/admin/shipments">
-              <Button variant="outline" className="gap-2">
-                <Truck className="h-4 w-4" />
-                Shipments 📦
-              </Button>
-            </Link>
-            <Link to="/admin/settings/weights">
-              <Button variant="outline" className="gap-2">
-                <Scale className="h-4 w-4" />
-                Shipping Rules ⚖️
-              </Button>
-            </Link>
-            <Link to="/warehouse">
-              <Button variant="outline" className="gap-2">
-                <Truck className="h-4 w-4" />
-                Warehouse 🏷️
-              </Button>
-            </Link>
-            <Link to="/admin/settings/countries">
-              <Button variant="outline" className="gap-2">
-                <Scale className="h-4 w-4" />
-                Countries & Team 🌍
-              </Button>
-            </Link>
-            <Link to="/admin/settings">
-              <Button variant="outline" className="gap-2">
-                <Scale className="h-4 w-4" />
-                Pricing Settings 💱
-              </Button>
-            </Link>
-          </div>
-        </div>
-
-        {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          <div className="p-4 rounded-xl bg-card border border-border">
-            <Package className="h-5 w-5 text-muted-foreground mb-2" />
-            <p className="text-2xl font-display font-semibold">{stats.totalOrders}</p>
-            <p className="text-xs text-muted-foreground">Total Orders</p>
-          </div>
-          <div className="p-4 rounded-xl bg-warning/5 border border-warning/20">
-            <DollarSign className="h-5 w-5 text-warning mb-2" />
-            <p className="text-2xl font-display font-semibold text-warning">{stats.pendingPayment}</p>
-            <p className="text-xs text-muted-foreground">Pending Payment</p>
-          </div>
-          <div className="p-4 rounded-xl bg-primary/5 border border-primary/20">
-            <Truck className="h-5 w-5 text-primary mb-2" />
-            <p className="text-2xl font-display font-semibold text-primary">{stats.inProgress}</p>
-            <p className="text-xs text-muted-foreground">In Progress</p>
-          </div>
-          <div className="p-4 rounded-xl bg-destructive/5 border border-destructive/20">
-            <AlertTriangle className="h-5 w-5 text-destructive mb-2" />
-            <p className="text-2xl font-display font-semibold text-destructive">{stats.openDisputes}</p>
-            <p className="text-xs text-muted-foreground">Open Disputes</p>
-          </div>
-        </div>
-
-        {/* Search */}
-        <div className="relative mb-6">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            type="search"
-            placeholder="Search by order ID, product, customer name or phone..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10"
-          />
-        </div>
-
-        {/* Tabs */}
-        <Tabs defaultValue="orders" className="space-y-6">
-          <TabsList>
-            <TabsTrigger value="orders" className="gap-2">
-              <Package className="h-4 w-4" />
-              All Orders
-            </TabsTrigger>
-            <TabsTrigger value="disputes" className="gap-2">
-              <AlertTriangle className="h-4 w-4" />
-              Disputes ({disputes.length})
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="orders" className="space-y-4">
-            {filteredOrders.length === 0 ? (
-              <div className="text-center py-16 bg-muted/30 rounded-2xl">
-                <Package className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-                <p className="text-muted-foreground">No orders found</p>
-              </div>
-            ) : (
-              filteredOrders.map((order) => (
-                <AdminOrderCard 
-                  key={order.id} 
-                  order={order} 
-                  profile={order.profiles as Profile}
-                  onUpdate={fetchData} 
-                />
-              ))
-            )}
-          </TabsContent>
-
-          <TabsContent value="disputes" className="space-y-4">
-            {disputes.length === 0 ? (
-              <div className="text-center py-16 bg-muted/30 rounded-2xl">
-                <CheckCircle className="h-12 w-12 mx-auto mb-4 text-success" />
-                <p className="text-muted-foreground">No open disputes</p>
-              </div>
-            ) : (
-              disputes.map((dispute) => (
-                <AdminDisputeCard 
-                  key={dispute.id} 
-                  dispute={dispute}
-                  order={dispute.orders as Order}
-                  profile={dispute.profiles as Profile}
-                  onUpdate={fetchData} 
-                />
-              ))
-            )}
-          </TabsContent>
-        </Tabs>
+        ))}
       </div>
-    </Layout>
+
+      <h2 className="mb-3 mt-8 text-sm font-semibold text-muted-foreground">{ar ? 'قوائم العمل' : 'Work queues'}</h2>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {QUEUES.map((k) => {
+          const s = STAGES.find((x) => x.key === k)!;
+          const n = m.count[k] ?? 0;
+          return (
+            <Link key={k} to={`/admin/orders?stage=${k}`}
+              className={`group rounded-2xl border bg-background p-4 transition-[transform,border-color] duration-200 hover:-translate-y-0.5
+                ${n > 0 && (k === 'price' || k === 'issues' || k === 'buy') ? 'border-primary/40' : 'border-border'}`}>
+              <div className="flex items-center justify-between">
+                <span className={`rounded-full border px-2 py-0.5 text-[11px] ${toneClass[s.tone]}`}>{ar ? s.ar : s.en}</span>
+                <ArrowUpRight className="h-4 w-4 text-muted-foreground transition-colors group-hover:text-primary rtl:-scale-x-100" />
+              </div>
+              <p className="mt-3 text-3xl font-semibold tabular-nums">{n}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{ar ? s.hint_ar : s.hint_en}</p>
+            </Link>
+          );
+        })}
+        <Link to="/warehouse" className="flex flex-col justify-between rounded-2xl bg-[#111c33] p-4 text-white">
+          <span className="text-sm font-medium">{ar ? 'المخزن' : 'Warehouse'}</span>
+          <span className="mt-3 text-xs text-white/70">{ar ? 'الاستلام والوزن والقياس' : 'Receive, weigh and measure'}</span>
+        </Link>
+      </div>
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        <section className="rounded-2xl border border-border bg-background p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="font-semibold">{ar ? 'شحنات في الطريق' : 'Shipments on the move'}</h2>
+            <Link to="/admin/shipments" className="text-sm text-primary hover:underline">{ar ? 'كل الشحنات' : 'All shipments'}</Link>
+          </div>
+          {m.moving.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">{ar ? 'لا توجد شحنات في الطريق' : 'No shipments on the move'}</p>
+          ) : (
+            <ul className="space-y-5">
+              {m.moving.slice(0, 5).map((s) => (
+                <li key={s.id}>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="font-medium">{s.profiles?.full_name || '—'}<span className="ms-2 font-mono text-xs text-muted-foreground">{s.carrier} {s.master_tracking_number || ''}</span></span>
+                    {s.last_status && (
+                      <span className="flex items-center gap-1 text-xs text-primary"><Navigation className="h-3 w-3" />{s.last_status}{s.last_location ? ` · ${s.last_location}` : ''}</span>
+                    )}
+                  </div>
+                  <Stepper steps={SHIPMENT_STEPS.map((x) => (ar ? x.ar : x.en))} current={Math.max(0, shipmentStepIndex(s.status))} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-border bg-background p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="font-semibold">{ar ? 'أحدث الطلبات' : 'Latest orders'}</h2>
+            <Link to="/admin/orders?stage=all" className="text-sm text-primary hover:underline">{ar ? 'كل الطلبات' : 'All orders'}</Link>
+          </div>
+          {orders.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">{ar ? 'لا توجد طلبات بعد' : 'No orders yet'}</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {orders.slice(0, 6).map((o) => {
+                const k = stageOf(o);
+                const tone = STAGES.find((x) => x.key === k)!.tone;
+                return (
+                  <li key={o.id}>
+                    <Link to={`/admin/orders?stage=${k}`} className="flex items-center gap-3 py-2.5">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-secondary">
+                        {o.product_image ? <img src={o.product_image} alt="" className="h-full w-full object-contain" /> : <Package className="h-4 w-4 text-muted-foreground" />}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{o.product_title || o.product_url}</p>
+                        <p className="text-xs text-muted-foreground">{o.profiles?.full_name || '—'} · {format(new Date(o.created_at), 'd MMM')}</p>
+                      </div>
+                      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] ${toneClass[tone]}`}>{stageLabel(k, ar ? 'ar' : 'en')}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {(m.count.issues ?? 0) > 0 && (
+        <Link to="/admin/orders?stage=issues" className="mt-6 flex items-center gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
+          <AlertTriangle className="h-4 w-4 text-destructive" />
+          {ar ? `طلبات أو بلاغات تحتاج إلى مراجعة: ${m.count.issues}` : `Orders or reports that need a look: ${m.count.issues}`}
+        </Link>
+      )}
+    </StaffShell>
   );
 }

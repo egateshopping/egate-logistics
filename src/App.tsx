@@ -15,6 +15,7 @@ import Stores from "./pages/Stores";
 import NewOrder from "./pages/NewOrder";
 import OrderDetails from "./pages/OrderDetails";
 import Admin from "./pages/Admin";
+import AdminOrders from "./pages/AdminOrders";
 import AdminWeightSettings from "./pages/AdminWeightSettings";
 import AdminShipments from "./pages/AdminShipments";
 import AdminSettings from "./pages/AdminSettings";
@@ -46,6 +47,7 @@ const App = () => (
               <Route path="/order/new" element={<NewOrder />} />
               <Route path="/order/:id" element={<OrderDetails />} />
               <Route path="/admin" element={<Admin />} />
+              <Route path="/admin/orders" element={<AdminOrders />} />
               <Route path="/admin/shipments" element={<AdminShipments />} />
               <Route path="/admin/settings/weights" element={<AdminWeightSettings />} />
               <Route path="/admin/settings/countries" element={<AdminCountries />} />

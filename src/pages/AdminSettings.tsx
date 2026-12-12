@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, DollarSign, Save, Loader2, Settings, RefreshCw } from 'lucide-react';
-import { Layout } from '@/components/layout/Layout';
+import { StaffShell } from '@/components/staff/StaffShell';
+import { useLanguage as useLangStaff } from '@/contexts/LanguageContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,6 +11,7 @@ import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 
 export default function AdminSettings() {
+  const staffAr = useLangStaff().lang === 'ar';
   const { user, isAdmin, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [isSaving, setIsSaving] = useState(false);
@@ -57,11 +59,11 @@ export default function AdminSettings() {
 
   if (authLoading || isLoading) {
     return (
-      <Layout>
-        <div className="container py-12 flex items-center justify-center">
+      <StaffShell title={staffAr ? 'أسعار الدينار' : 'Dinar rates'}>
+        <div className="py-2 flex items-center justify-center">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
         </div>
-      </Layout>
+      </StaffShell>
     );
   }
 
@@ -80,22 +82,8 @@ export default function AdminSettings() {
   const customs = Math.round(D - E);
 
   return (
-    <Layout>
-      <div className="container py-8 max-w-2xl">
-        <Button variant="ghost" onClick={() => navigate('/admin')} className="mb-6">
-          <ArrowLeft className="h-4 w-4 mr-2" />Back to Admin
-        </Button>
-
-        <div className="mb-8 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
-            <Settings className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-display font-semibold">Pricing Settings</h1>
-            <p className="text-muted-foreground text-sm">Exchange rates and shipping fees</p>
-          </div>
-        </div>
-
+    <StaffShell title={staffAr ? 'أسعار الدينار' : 'Dinar rates'} subtitle={staffAr ? 'سعر السوق والسعر الرسمي للدينار وأجور الشحن في التطبيق' : 'Market and official dinar rates and app shipping fees'}>
+      <div className="py-2 max-w-2xl">
         <div className="space-y-6">
 
           {/* أسعار الصرف */}
@@ -210,6 +198,6 @@ export default function AdminSettings() {
           </Button>
         </div>
       </div>
-    </Layout>
+    </StaffShell>
   );
 }

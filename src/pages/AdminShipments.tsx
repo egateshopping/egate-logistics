@@ -5,7 +5,8 @@ import {
   DollarSign, Clock, CheckCircle, AlertCircle, User,
   Phone, MapPin, ChevronDown, ChevronUp, ExternalLink
 } from 'lucide-react';
-import { Layout } from '@/components/layout/Layout';
+import { StaffShell, StaffLoading } from '@/components/staff/StaffShell';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -52,6 +53,7 @@ export default function AdminShipments() {
   const [shipments, setShipments] = useState<ShipmentWithProfile[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const ar = useLanguage().lang === 'ar';
 
   useEffect(() => {
     if (!authLoading && (!user || !isAdmin)) {
@@ -147,102 +149,61 @@ export default function AdminShipments() {
   };
 
   if (authLoading || isLoading) {
-    return (
-      <Layout>
-        <div className="container py-12">
-          <div className="animate-pulse space-y-8">
-            <div className="h-32 bg-muted rounded-2xl" />
-            <div className="grid md:grid-cols-5 gap-4">
-              {[1, 2, 3, 4, 5].map(i => <div key={i} className="h-24 bg-muted rounded-xl" />)}
-            </div>
-          </div>
-        </div>
-      </Layout>
-    );
+    return <StaffLoading />;
   }
 
   return (
-    <Layout>
-      <div className="container py-8">
-        <div className="flex items-center justify-between mb-8">
-          <div className="flex items-center gap-4">
-            <Link to="/admin">
-              <Button variant="ghost" size="icon">
-                <ArrowLeft className="h-5 w-5" />
-              </Button>
-            </Link>
-            <div>
-              <h1 className="text-2xl font-semibold flex items-center gap-2">
-                <Truck className="h-6 w-6 text-primary" />
-                Shipments Management
-              </h1>
-              <p className="text-muted-foreground mt-1">
-                Manage consolidated shipments and COD
-              </p>
-            </div>
-          </div>
-          <CreateShipmentDialog onCreated={fetchShipments} />
-        </div>
-
+    <StaffShell
+      title={ar ? 'الشحنات' : 'Shipments'}
+      subtitle={ar ? 'الشحنات المجمّعة وتتبعها والدفع عند الاستلام' : 'Consolidated shipments, tracking and cash on delivery'}
+      actions={<CreateShipmentDialog onCreated={fetchShipments} />}
+    >
         {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
-          <div className="p-4 rounded-xl bg-card border border-border">
-            <Truck className="h-5 w-5 text-muted-foreground mb-2" />
-            <p className="text-2xl font-display font-semibold">{stats.totalShipments}</p>
-            <p className="text-xs text-muted-foreground">Total Shipments</p>
-          </div>
-          <div className="p-4 rounded-xl bg-warning/5 border border-warning/20">
-            <Package className="h-5 w-5 text-warning mb-2" />
-            <p className="text-2xl font-display font-semibold text-warning">{stats.readyForPickup}</p>
-            <p className="text-xs text-muted-foreground">Ready for Pickup</p>
-          </div>
-          <div className="p-4 rounded-xl bg-primary/5 border border-primary/20">
-            <Truck className="h-5 w-5 text-primary mb-2" />
-            <p className="text-2xl font-display font-semibold text-primary">{stats.inTransit}</p>
-            <p className="text-xs text-muted-foreground">In Transit</p>
-          </div>
-          <div className="p-4 rounded-xl bg-destructive/5 border border-destructive/20">
-            <DollarSign className="h-5 w-5 text-destructive mb-2" />
-            <p className="text-2xl font-display font-semibold text-destructive">{stats.codPending}</p>
-            <p className="text-xs text-muted-foreground">COD Pending</p>
-          </div>
-          <div className="p-4 rounded-xl bg-success/5 border border-success/20">
-            <DollarSign className="h-5 w-5 text-success mb-2" />
-            <p className="text-2xl font-display font-semibold text-success">${stats.totalRevenue.toFixed(2)}</p>
-            <p className="text-xs text-muted-foreground">Total Revenue</p>
-          </div>
+        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[
+            { icon: Package, label: ar ? 'جاهزة للاستلام' : 'Ready for pickup', value: String(stats.readyForPickup) },
+            { icon: Truck, label: ar ? 'في الطريق' : 'In transit', value: String(stats.inTransit) },
+            { icon: DollarSign, label: ar ? 'دفع عند الاستلام معلّق' : 'Cash on delivery pending', value: String(stats.codPending) },
+            { icon: DollarSign, label: ar ? 'قيمة الشحنات' : 'Shipments value', value: `$${stats.totalRevenue.toLocaleString('en-US', { maximumFractionDigits: 0 })}` },
+          ].map(({ icon: Icon, label, value }) => (
+            <div key={label} className="rounded-2xl border border-border bg-background p-4">
+              <Icon className="mb-3 h-4 w-4 text-muted-foreground" />
+              <p className="text-2xl font-semibold tabular-nums">{value}</p>
+              <p className="text-xs text-muted-foreground">{label}</p>
+            </div>
+          ))}
         </div>
 
         {/* Search */}
         <div className="relative mb-6">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground ltr:left-3 rtl:right-3" />
           <Input
             type="search"
-            placeholder="Search by tracking number, customer name, phone, or carrier..."
+            placeholder={ar ? 'ابحث برقم التتبع أو اسم العميل أو هاتفه أو شركة الشحن' : 'Search by tracking number, customer, phone or carrier'}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10"
+            className="h-11 bg-background ltr:pl-10 rtl:pr-10"
           />
         </div>
 
         {/* Tabs */}
         <Tabs defaultValue="all" className="space-y-6">
-          <TabsList>
+          <TabsList className="h-auto flex-wrap">
             <TabsTrigger value="all" className="gap-2">
               <Truck className="h-4 w-4" />
-              All ({filteredShipments.length})
+              {ar ? 'الكل' : 'All'} ({filteredShipments.length})
             </TabsTrigger>
             <TabsTrigger value="ready" className="gap-2">
               <Package className="h-4 w-4" />
-              Ready ({getStatusShipments('Ready for Pickup').length})
+              {ar ? 'جاهزة' : 'Ready'} ({getStatusShipments('Ready for Pickup').length})
             </TabsTrigger>
             <TabsTrigger value="transit" className="gap-2">
               <Truck className="h-4 w-4" />
-              In Transit ({getStatusShipments('In Transit').length})
+              {ar ? 'في الطريق' : 'In transit'} ({getStatusShipments('In Transit').length})
             </TabsTrigger>
             <TabsTrigger value="delivered" className="gap-2">
               <CheckCircle className="h-4 w-4" />
-              Delivered ({getStatusShipments('Delivered').length})
+              {ar ? 'تم التسليم' : 'Delivered'} ({getStatusShipments('Delivered').length})
             </TabsTrigger>
           </TabsList>
 
@@ -326,7 +287,6 @@ export default function AdminShipments() {
             )}
           </TabsContent>
         </Tabs>
-      </div>
-    </Layout>
+    </StaffShell>
   );
 }

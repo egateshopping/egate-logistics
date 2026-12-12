@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Loader2, Package, Truck, RefreshCw, ExternalLink, Save } from 'lucide-react';
-import { Layout } from '@/components/layout/Layout';
+import { Loader2, Package, Truck, RefreshCw, ExternalLink, Save, ScanLine, CheckCircle2 } from 'lucide-react';
+import { StaffShell, StaffLoading } from '@/components/staff/StaffShell';
+import { Stepper } from '@/components/staff/Stepper';
+import { ORDER_STEPS, orderStepIndex, SHIPMENT_STEPS, shipmentStepIndex } from '@/components/staff/stages';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -44,6 +45,8 @@ const L = {
     memory: 'Save as the confirmed weight for this product', memoryOnly: 'Single-item orders only',
     chargeable: 'Chargeable', vol: 'Volumetric', master: 'Master tracking', totalWeight: 'Total weight (lb)', items: 'orders',
     needDims: 'Enter weight, length, width and height together', denied: 'This page is for the warehouse team.',
+    scan: 'Scan or type a package code or tracking number', expected: 'Expected', atWh: 'At warehouse', shipped: 'Shipped', issues: 'Issues',
+    measured: 'Measured', notMeasured: 'Not measured yet', found: 'found', clear: 'Clear',
     statuses: {
       purchased: 'Purchased', domestic_shipping: 'On the way to warehouse', at_warehouse: 'At warehouse',
       international_shipping: 'Shipped internationally', customs: 'In customs', out_for_delivery: 'Out for delivery',
@@ -58,6 +61,8 @@ const L = {
     memory: 'اعتماده وزناً مؤكداً لهذا المنتج', memoryOnly: 'للطلبات ذات القطعة الواحدة فقط',
     chargeable: 'الوزن المحتسب', vol: 'الوزن الحجمي', master: 'رقم التتبع الرئيسي', totalWeight: 'الوزن الكلي رطل', items: 'طلبات',
     needDims: 'أدخل الوزن والطول والعرض والارتفاع معاً', denied: 'هذه الصفحة لفريق المخزن.',
+    scan: 'امسح أو اكتب كود الطرد أو رقم التتبع', expected: 'المتوقع وصوله', atWh: 'في المخزن', shipped: 'تم شحنه', issues: 'مشكلات',
+    measured: 'تم القياس', notMeasured: 'لم يُقَس بعد', found: 'نتيجة', clear: 'مسح',
     statuses: {
       purchased: 'تم الشراء', domestic_shipping: 'في الطريق إلى المخزن', at_warehouse: 'في المخزن',
       international_shipping: 'شُحن دولياً', customs: 'في الجمارك', out_for_delivery: 'قيد التوصيل',
@@ -108,6 +113,9 @@ function OrderRow({ o, t, onSaved }: { o: WOrder; t: typeof L.en; onSaved: () =>
           <div className="flex flex-wrap items-center gap-2">
             {o.package_code && <Badge variant="outline" className="font-mono">{o.package_code}</Badge>}
             <Badge variant="secondary">{t.statuses[o.status] ?? o.status}</Badge>
+            {o.weight_lbs && o.length_in
+              ? <Badge variant="outline" className="gap-1 border-success/40 text-success"><CheckCircle2 className="h-3 w-3" />{t.measured}</Badge>
+              : o.status === 'at_warehouse' && <Badge variant="outline" className="border-warning/40 text-warning">{t.notMeasured}</Badge>}
           </div>
           <p className="font-medium leading-snug line-clamp-2">
             {o.product_title || '—'}
@@ -129,6 +137,10 @@ function OrderRow({ o, t, onSaved }: { o: WOrder; t: typeof L.en; onSaved: () =>
           )}
         </div>
       </div>
+
+      {o.status !== 'under_investigation' && (
+        <Stepper steps={ORDER_STEPS.map((x) => (t === L.ar ? x.ar : x.en))} current={Math.max(0, orderStepIndex(o.status))} />
+      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="space-y-1"><Label className="text-xs">{t.weight}</Label><Input inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} /></div>
@@ -192,6 +204,7 @@ function ShipmentRow({ s, t, onSaved }: { s: WShipment; t: typeof L.en; onSaved:
         <span className="text-sm text-muted-foreground">{s.order_count} {t.items}</span>
         <span className="text-sm text-muted-foreground">· {t.customer}: {s.customer_name || '—'}{s.customer_city ? ` · ${s.customer_city}` : ''}</span>
       </div>
+      <Stepper steps={SHIPMENT_STEPS.map((x) => (t === L.ar ? x.ar : x.en))} current={Math.max(0, shipmentStepIndex(s.status))} />
       {s.last_status && <p className="text-xs text-muted-foreground">{s.last_status}{s.last_location ? ` · ${s.last_location}` : ''}</p>}
       <div className="grid sm:grid-cols-4 gap-3">
         <div className="space-y-1 sm:col-span-2"><Label className="text-xs">{t.master}</Label><Input value={master} onChange={(e) => setMaster(e.target.value)} /></div>
@@ -217,6 +230,13 @@ function ShipmentRow({ s, t, onSaved }: { s: WShipment; t: typeof L.en; onSaved:
   );
 }
 
+const TABS: { key: string; statuses: string[] }[] = [
+  { key: 'expected', statuses: ['purchased', 'domestic_shipping'] },
+  { key: 'atWh', statuses: ['at_warehouse'] },
+  { key: 'shipped', statuses: ['international_shipping', 'customs', 'out_for_delivery'] },
+  { key: 'issues', statuses: ['under_investigation'] },
+];
+
 export default function Warehouse() {
   const { user, isAdmin, isWarehouse, isLoading: authLoading } = useAuth();
   const { lang } = useLanguage();
@@ -224,16 +244,13 @@ export default function Warehouse() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<WOrder[]>([]);
   const [shipments, setShipments] = useState<WShipment[]>([]);
-  const [filter, setFilter] = useState<string>('open');
+  const [view, setView] = useState<string>('atWh');
+  const [scan, setScan] = useState('');
   const [loading, setLoading] = useState(true);
   const allowed = isAdmin || isWarehouse;
 
   const load = async () => {
-    setLoading(true);
-    const [o, s] = await Promise.all([
-      untyped.rpc('warehouse_orders', { p_status: filter === 'open' ? null : filter }),
-      untyped.rpc('warehouse_shipments'),
-    ]);
+    const [o, s] = await Promise.all([untyped.rpc('warehouse_orders', { p_status: null }), untyped.rpc('warehouse_shipments')]);
     if (o.error) toast.error(o.error.message);
     setOrders((o.data as WOrder[]) ?? []);
     setShipments((s.data as WShipment[]) ?? []);
@@ -245,56 +262,68 @@ export default function Warehouse() {
     if (!user || !allowed) { navigate('/'); return; }
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading, user, allowed, filter]);
+  }, [authLoading, user, allowed]);
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = {};
-    for (const o of orders) c[o.status] = (c[o.status] ?? 0) + 1;
+    const c: Record<string, number> = { shipments: shipments.length };
+    for (const tab of TABS) c[tab.key] = orders.filter((o) => tab.statuses.includes(o.status)).length;
     return c;
-  }, [orders]);
+  }, [orders, shipments]);
 
-  if (authLoading || (loading && orders.length === 0 && shipments.length === 0)) {
-    return <Layout><div className="container py-12 flex justify-center"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div></Layout>;
-  }
+  // a scan searches every open order, whatever tab is showing
+  const needle = scan.trim().toLowerCase();
+  const shown = needle
+    ? orders.filter((o) => [o.package_code, o.domestic_tracking, o.international_tracking, o.product_title, o.customer_name]
+        .some((v) => (v ?? '').toLowerCase().includes(needle)))
+    : orders.filter((o) => TABS.find((x) => x.key === view)?.statuses.includes(o.status));
+
+  if (authLoading || loading) return <StaffLoading />;
+
+  const tabs = [...TABS.map((x) => ({ key: x.key, label: t[x.key as 'expected' | 'atWh' | 'shipped' | 'issues'] })), { key: 'shipments', label: t.shipments }];
 
   return (
-    <Layout>
-      <div className="container py-8 max-w-4xl" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-display font-semibold">{t.title}</h1>
-            <p className="text-sm text-muted-foreground">{t.sub}</p>
-          </div>
-          <Button variant="outline" onClick={load} className="gap-2"><RefreshCw className="h-4 w-4" />{t.refresh}</Button>
-        </div>
-
-        <Tabs defaultValue="orders">
-          <TabsList>
-            <TabsTrigger value="orders" className="gap-2"><Package className="h-4 w-4" />{t.orders}</TabsTrigger>
-            <TabsTrigger value="shipments" className="gap-2"><Truck className="h-4 w-4" />{t.shipments}</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="orders" className="space-y-4 mt-4">
-            <div className="flex flex-wrap gap-2">
-              {['open', 'domestic_shipping', 'at_warehouse', 'international_shipping', 'under_investigation'].map((f) => (
-                <Button key={f} size="sm" variant={filter === f ? 'secondary' : 'ghost'} onClick={() => setFilter(f)}>
-                  {f === 'open' ? t.all : t.statuses[f]}
-                  {f !== 'open' && filter === 'open' && counts[f] ? ` · ${counts[f]}` : ''}
-                </Button>
-              ))}
-            </div>
-            {orders.length === 0
-              ? <p className="text-muted-foreground py-8 text-center">{t.none}</p>
-              : orders.map((o) => <OrderRow key={`${o.id}-${o.updated_at}`} o={o} t={t} onSaved={load} />)}
-          </TabsContent>
-
-          <TabsContent value="shipments" className="space-y-4 mt-4">
-            {shipments.length === 0
-              ? <p className="text-muted-foreground py-8 text-center">{t.none}</p>
-              : shipments.map((s) => <ShipmentRow key={`${s.id}-${s.updated_at}`} s={s} t={t} onSaved={load} />)}
-          </TabsContent>
-        </Tabs>
+    <StaffShell title={t.title} subtitle={t.sub}
+      actions={<Button variant="outline" size="sm" onClick={load} className="gap-2"><RefreshCw className="h-4 w-4" />{t.refresh}</Button>}>
+      <div className="relative mb-4">
+        <ScanLine className="pointer-events-none absolute top-1/2 h-5 w-5 -translate-y-1/2 text-primary ltr:left-3.5 rtl:right-3.5" />
+        <Input autoFocus value={scan} onChange={(e) => setScan(e.target.value)} placeholder={t.scan}
+          className="h-14 rounded-xl border-primary/30 bg-background text-base ltr:pl-11 rtl:pr-11" />
+        {scan && (
+          <button onClick={() => setScan('')} className="absolute top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-sm text-muted-foreground hover:text-foreground ltr:right-3 rtl:left-3">
+            {t.clear}
+          </button>
+        )}
       </div>
-    </Layout>
+
+      {!needle && (
+        <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+          {tabs.map((x) => {
+            const on = view === x.key;
+            return (
+              <button key={x.key} onClick={() => setView(x.key)}
+                className={`flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm ${on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:border-primary/40'}`}>
+                {x.key === 'shipments' ? <Truck className="h-4 w-4" /> : <Package className="h-4 w-4" />}{x.label}
+                <span className={`rounded-full px-1.5 text-xs tabular-nums ${on ? 'bg-white/20' : 'bg-secondary text-muted-foreground'}`}>{counts[x.key] ?? 0}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {needle && <p className="mb-4 text-sm text-muted-foreground">{shown.length} {t.found}</p>}
+
+      {!needle && view === 'shipments' ? (
+        <div className="space-y-4">
+          {shipments.length === 0
+            ? <p className="rounded-2xl border border-dashed border-border bg-background py-12 text-center text-muted-foreground">{t.none}</p>
+            : shipments.map((s) => <ShipmentRow key={`${s.id}-${s.updated_at}`} s={s} t={t} onSaved={load} />)}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {shown.length === 0
+            ? <p className="rounded-2xl border border-dashed border-border bg-background py-12 text-center text-muted-foreground">{t.none}</p>
+            : shown.map((o) => <OrderRow key={`${o.id}-${o.updated_at}`} o={o} t={t} onSaved={load} />)}
+        </div>
+      )}
+    </StaffShell>
   );
 }

@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Scale, Plus, Trash2, ArrowLeft, Loader2 } from 'lucide-react';
-import { Layout } from '@/components/layout/Layout';
+import { StaffShell } from '@/components/staff/StaffShell';
+import { useLanguage as useLangStaff } from '@/contexts/LanguageContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,6 +22,7 @@ interface WeightRule {
 }
 
 export default function AdminWeightSettings() {
+  const staffAr = useLangStaff().lang === 'ar';
   const { user, isAdmin, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -144,40 +146,20 @@ export default function AdminWeightSettings() {
 
   if (authLoading || isLoading) {
     return (
-      <Layout>
-        <div className="container py-12">
+      <StaffShell title={staffAr ? 'قواعد الشحن' : 'Shipping rules'}>
+        <div className="py-2">
           <div className="animate-pulse space-y-8">
             <div className="h-12 bg-muted rounded-xl w-1/3" />
             <div className="h-64 bg-muted rounded-2xl" />
           </div>
         </div>
-      </Layout>
+      </StaffShell>
     );
   }
 
   return (
-    <Layout>
-      <div className="container py-8 max-w-2xl">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => navigate('/admin')}
-          className="mb-6"
-        >
-          <ArrowLeft className="h-4 w-4 mr-2" />
-          Back to Admin
-        </Button>
-
-        <div className="mb-8">
-          <h1 className="text-2xl font-semibold flex items-center gap-2">
-            <Scale className="h-6 w-6" />
-            Weight Estimation Rules ⚖️
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            Define keywords to auto-estimate product weights. Longer keywords match first.
-          </p>
-        </div>
-
+    <StaffShell title={staffAr ? 'قواعد الشحن' : 'Shipping rules'} subtitle={staffAr ? 'كلمات مفتاحية لتقدير وزن المنتج، الأطول يُطابق أولاً' : 'Keywords that estimate a product weight; longer keywords match first'}>
+      <div className="py-2 max-w-2xl">
         {/* Add New Rule */}
         <Card className="mb-6">
           <CardHeader className="pb-4">
@@ -302,6 +284,6 @@ export default function AdminWeightSettings() {
           </CardContent>
         </Card>
       </div>
-    </Layout>
+    </StaffShell>
   );
 }

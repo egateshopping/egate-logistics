@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Globe, Loader2, Save, Users, Gauge, Trash2 } from 'lucide-react';
-import { Layout } from '@/components/layout/Layout';
+import { StaffShell } from '@/components/staff/StaffShell';
+import { useLanguage as useLangStaff } from '@/contexts/LanguageContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -33,7 +34,7 @@ const GLOBAL_DEFAULTS: Record<string, string> = {
 
 const T = {
   en: {
-    back: 'Back to Admin', title: 'Countries & pricing', sub: 'Exchange rates, price per lb, customs and fees per market.',
+    back: 'Back to Admin', title: 'Countries & team', sub: 'Exchange rates, price per lb, customs and fees per market.',
     global: 'Global prices (all countries)', perLb: 'Price per lb ($)', minShip: 'Minimum shipping ($)', customs: 'Customs and taxes (%)',
     fee: 'Service fee ($)', margin: 'Weight safety margin (%)', save: 'Save', saved: 'Saved',
     countries: 'Countries', rate: 'Rate per $1', useGlobal: 'Empty = global', active: 'Shown on the site',
@@ -44,7 +45,7 @@ const T = {
     noAccount: 'No account with this email yet. Ask them to sign up first.',
   },
   ar: {
-    back: 'العودة للإدارة', title: 'الدول والأسعار', sub: 'سعر الصرف وسعر الرطل والجمارك والرسوم لكل سوق.',
+    back: 'العودة للإدارة', title: 'الدول والفريق', sub: 'سعر الصرف وسعر الرطل والجمارك والرسوم لكل سوق.',
     global: 'الأسعار العامة لكل الدول', perLb: 'سعر الرطل بالدولار', minShip: 'أقل أجرة شحن بالدولار', customs: 'الجمارك والضرائب %',
     fee: 'رسوم الخدمة بالدولار', margin: 'هامش أمان الوزن %', save: 'حفظ', saved: 'تم الحفظ',
     countries: 'الدول', rate: 'مقابل الدولار', useGlobal: 'فارغ = السعر العام', active: 'ظاهرة في الموقع',
@@ -108,6 +109,7 @@ function CountryRow({ c, g, t, lang }: { c: Country; g: Record<string, string>; 
 }
 
 export default function AdminCountries() {
+  const staffAr = useLangStaff().lang === 'ar';
   const { user, isAdmin, isLoading: authLoading } = useAuth();
   const { lang } = useLanguage();
   const t = lang === 'ar' ? T.ar : T.en;
@@ -164,7 +166,7 @@ export default function AdminCountries() {
   };
 
   if (authLoading || loading) {
-    return <Layout><div className="container py-12 flex justify-center"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div></Layout>;
+    return <StaffShell title={t.title} subtitle={t.sub}><div className="py-2 flex justify-center"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div></StaffShell>;
   }
 
   const today = new Date().toISOString().slice(0, 10);
@@ -180,14 +182,8 @@ export default function AdminCountries() {
   );
 
   return (
-    <Layout>
-      <div className="container py-8 max-w-4xl space-y-8" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-        <Button variant="ghost" onClick={() => navigate('/admin')} className="gap-2"><ArrowLeft className="h-4 w-4" />{t.back}</Button>
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10"><Globe className="h-5 w-5 text-primary" /></div>
-          <div><h1 className="text-2xl font-display font-semibold">{t.title}</h1><p className="text-sm text-muted-foreground">{t.sub}</p></div>
-        </div>
-
+    <StaffShell title={t.title} subtitle={t.sub}>
+      <div className="py-2 max-w-4xl space-y-8" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
         <section className="rounded-2xl border border-border bg-card p-5 space-y-4">
           <h2 className="font-semibold">{t.global}</h2>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -257,6 +253,6 @@ export default function AdminCountries() {
           </div>
         </section>
       </div>
-    </Layout>
+    </StaffShell>
   );
 }

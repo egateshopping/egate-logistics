@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, User, Phone, Mail, Calendar, Package, DollarSign, Loader2, MapPin, Star, MessageCircle, Copy } from 'lucide-react';
-import { Layout } from '@/components/layout/Layout';
+import { StaffShell } from '@/components/staff/StaffShell';
+import { useLanguage as useLangStaff } from '@/contexts/LanguageContext';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/contexts/AuthContext';
@@ -12,6 +13,7 @@ import { format } from 'date-fns';
 import { toast } from 'sonner';
 
 export default function CustomerProfile() {
+  const staffAr = useLangStaff().lang === 'ar';
   const { userId } = useParams<{ userId: string }>();
   const navigate = useNavigate();
   const { user, isAdmin, isLoading: authLoading } = useAuth();
@@ -52,30 +54,30 @@ export default function CustomerProfile() {
 
   if (authLoading || isLoading) {
     return (
-      <Layout>
-        <div className="container py-12 flex items-center justify-center">
+      <StaffShell title={staffAr ? 'العميل' : 'Customer'}>
+        <div className="py-2 flex items-center justify-center">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
         </div>
-      </Layout>
+      </StaffShell>
     );
   }
 
   if (!profile) {
     return (
-      <Layout>
+      <StaffShell title={staffAr ? 'العميل' : 'Customer'}>
         <div className="container py-16 text-center">
           <User className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
           <p className="text-muted-foreground">Customer not found</p>
         </div>
-      </Layout>
+      </StaffShell>
     );
   }
 
   return (
-    <Layout>
-      <div className="container py-8 max-w-4xl">
-        <Button variant="ghost" onClick={() => navigate('/admin')} className="mb-6">
-          <ArrowLeft className="h-4 w-4 mr-2" />Back to Admin
+    <StaffShell title={staffAr ? 'العميل' : 'Customer'}>
+      <div className="py-2 max-w-4xl">
+        <Button variant="ghost" onClick={() => navigate(-1)} className="mb-4 gap-2">
+          <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" />{staffAr ? 'رجوع' : 'Back'}
         </Button>
 
         {/* بيانات العميل الكاملة — #13 */}
@@ -227,6 +229,6 @@ export default function CustomerProfile() {
           )}
         </div>
       </div>
-    </Layout>
+    </StaffShell>
   );
 }
