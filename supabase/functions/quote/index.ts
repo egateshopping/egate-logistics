@@ -1,13 +1,19 @@
 // Public landed-price quote for the Egate Shopping site.
-// Uses the platform's own engines, in this order (deterministic first, AI never needed here):
-//   1. product_memory: a weight the team confirmed for this link
-//   2. product_cache: an earlier reading of this link (14 days)
-//   3. extract-product-weight: Scrapingdog for Amazon, page text elsewhere, category defaults last
-//   4. fetch-metadata: title, picture and price from the per-store handlers
-// The price uses the same rule as AdminOrderCard.calcPricing, so the site and the invoice agree:
+//
+// Where the weight and box come from, best first (deterministic first, AI only to pick a category):
+//   1. confirmed  product_memory: weighed and measured at our warehouse (same link, or same Amazon ASIN)
+//   2. cache      product_cache: an earlier reading of this link (30 days)
+//   3. store      Amazon link: Scrapingdog Amazon API, package dimensions and weight
+//   4. other_store any other link: find the same product on Amazon through a Google search,
+//                 then read its package data; failing that, weights and sizes in the search snippets
+//   5. category   title keywords against category_defaults (realistic shipping boxes)
+//   6. ai         OpenAI only picks one of our categories when no keyword matches; the numbers stay ours
+//
+// Price, same rule as AdminOrderCard.calcPricing:
 //   chargeable = max(actual, L×W×H ÷ volumetric_divisor) per unit × quantity
-//   shipping = chargeable < 0.5 lb ? min_shipping : chargeable × shipping_rate_per_lb
-//   customs = item cost × customs_rate%, total = item + shipping + customs + service_fee
+//   shipping   = chargeable < 0.5 lb ? min_shipping : chargeable × shipping_rate_per_lb
+//   customs    = item × customs_rate %, total = item + shipping + customs + service_fee
+// Anything not confirmed is also quoted with a ceiling: chargeable × (1 + quote_safety_margin).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const CORS = {
@@ -17,12 +23,17 @@ const CORS = {
 };
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const SCRAPINGDOG = Deno.env.get("SCRAPINGDOG_API_KEY") ?? "";
+const OPENAI = Deno.env.get("OPENAI_API_KEY") ?? "";
 const db = createClient(SUPABASE_URL, SERVICE_KEY);
-const RATE_LIMIT = 10, RATE_WINDOW_MIN = 10, CACHE_DAYS = 14;
+const RATE_LIMIT = 10, RATE_WINDOW_MIN = 10, CACHE_DAYS = 30;
 const DEFAULTS: Record<string, number> = {
   shipping_rate_per_lb: 10, min_shipping: 8, customs_rate: 10, service_fee: 2,
-  volumetric_divisor: 139, quote_rounding_step_lb: 0, market_rate: 1500,
+  volumetric_divisor: 139, quote_rounding_step_lb: 0, quote_safety_margin: 0.15, market_rate: 1500,
 };
+
+type Box = { weight: number | null; dims: [number, number, number] | null };
+type Category = { category_name: string; default_weight_lbs: number; default_length: number; default_width: number; default_height: number; keywords: string[] };
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -33,15 +44,20 @@ async function sha256(text: string) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function callFunction(name: string, body: unknown) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${SERVICE_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(25000),
-  }).catch(() => null);
-  if (!res || !res.ok) return null;
-  return await res.json().catch(() => null);
+// Same rule as public.product_url_key() in the database
+function urlKey(raw: string) {
+  const u = new URL(raw);
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  const path = u.pathname;
+  if (/(^|\.)amazon\./.test(host)) {
+    const m = path.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Za-z0-9]{10})/);
+    if (m) return `amazon:${m[1].toUpperCase()}`;
+  }
+  if (/(^|\.)ebay\./.test(host)) {
+    const m = path.match(/\/itm\/(?:[^/]+\/)?([0-9]{9,15})/);
+    if (m) return `ebay:${m[1]}`;
+  }
+  return (host + path.replace(/\/+$/, "")).toLowerCase();
 }
 
 // store pages often return HTML entities in titles (&#x27; &amp; ...)
@@ -54,6 +70,133 @@ const num = (v: unknown) => {
   const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(/[^0-9.]/g, ""));
   return Number.isFinite(n) && n > 0 ? n : null;
 };
+
+const toLb = (v: number, unit: string) => {
+  const u = unit.toLowerCase();
+  if (u.startsWith("k")) return v * 2.20462;
+  if (u === "g" || u.startsWith("gram")) return v / 453.592;
+  if (u.startsWith("o")) return v / 16;
+  return v;
+};
+
+// "13.5 x 9.2 x 5 inches; 2.1 Pounds" or "35 x 23 x 13 cm; 900 Grams"
+function parseBox(text: string): Box {
+  const d = text.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(inches|inch|in\b|"|cm|centimeters)/i);
+  const w = text.match(/(\d+(?:\.\d+)?)\s*(pounds|pound|lbs|lb|ounces|ounce|oz|kilograms|kg|grams|g)\b/i);
+  const cm = d && /^c/i.test(d[4]);
+  const dims = d ? [+d[1], +d[2], +d[3]].map((x) => (cm ? x / 2.54 : x)) as [number, number, number] : null;
+  const weight = w ? toLb(parseFloat(w[1]), w[2]) : null;
+  const sane = (weight === null || (weight > 0.02 && weight < 150)) && (!dims || dims.every((x) => x > 0.2 && x < 80));
+  return sane ? { weight, dims } : { weight: null, dims: null };
+}
+
+// Amazon product: prefer the package rows (what actually ships) over the product rows
+async function amazonPackage(asin: string) {
+  if (!SCRAPINGDOG) return null;
+  const res = await fetch(`https://api.scrapingdog.com/amazon/product?api_key=${SCRAPINGDOG}&domain=com&asin=${asin}&country=us`,
+    { signal: AbortSignal.timeout(25000) }).catch(() => null);
+  if (!res || !res.ok) return null;
+  const p = await res.json().catch(() => null);
+  if (!p) return null;
+  const rows: [string, string][] = [];
+  const collect = (o: unknown) => {
+    if (!o || typeof o !== "object") return;
+    for (const [k, v] of Object.entries(o as Record<string, unknown>)) {
+      if (typeof v === "string") rows.push([k.toLowerCase(), v]);
+      else if (v && typeof v === "object") collect(v);
+    }
+  };
+  collect(p.product_information ?? {}); collect(p.product_details ?? {}); collect(p.technical_details ?? {});
+  const pick = (re: RegExp) => rows.filter(([k]) => re.test(k)).map(([, v]) => v).join(" ; ");
+  const pkg = parseBox(pick(/package dimensions|package weight|shipping weight/));
+  const item = parseBox(pick(/product dimensions|item dimensions|item weight|weight/));
+  const box: Box = { weight: pkg.weight ?? item.weight, dims: pkg.dims ?? item.dims };
+  return {
+    title: (p.title as string) ?? null,
+    price: num(p.price) ?? num(p.final_price) ?? num(p.list_price),
+    image: (p.images?.[0] ?? p.main_image ?? null) as string | null,
+    box,
+    from_package: !!(pkg.weight || pkg.dims),
+  };
+}
+
+async function google(query: string) {
+  if (!SCRAPINGDOG) return [];
+  const res = await fetch(`https://api.scrapingdog.com/google?api_key=${SCRAPINGDOG}&country=us&query=${encodeURIComponent(query)}`,
+    { signal: AbortSignal.timeout(20000) }).catch(() => null);
+  if (!res || !res.ok) return [];
+  const j = await res.json().catch(() => null);
+  return (j?.organic_results ?? []) as { title?: string; link?: string; snippet?: string }[];
+}
+
+// The same product elsewhere: Amazon's package data first, then numbers in search snippets
+async function otherStores(title: string): Promise<{ box: Box; asin: string | null; via: string } | null> {
+  const clean = title.replace(/\s*[|–-]\s*(nike|adidas|macy'?s|walmart|target|ebay|amazon)[^|]*$/i, "").slice(0, 120);
+  const results = await google(`${clean} site:amazon.com`);
+  for (const r of results.slice(0, 3)) {
+    const asin = r.link?.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})/i)?.[1]?.toUpperCase();
+    if (!asin) continue;
+    const { data: known } = await db.from("product_memory").select("weight, length_in, width_in, height_in").eq("asin", asin).maybeSingle();
+    if (known?.weight && known.length_in) {
+      return { box: { weight: Number(known.weight), dims: [Number(known.length_in), Number(known.width_in), Number(known.height_in)] }, asin, via: "warehouse" };
+    }
+    const a = await amazonPackage(asin);
+    if (a && a.box.weight && a.box.dims) return { box: a.box, asin, via: "amazon" };
+  }
+  const snippets = await google(`${clean} shipping weight dimensions`);
+  for (const r of snippets) {
+    const box = parseBox(`${r.title ?? ""} ${r.snippet ?? ""}`);
+    if (box.weight && box.dims) return { box, asin: null, via: "snippet" };
+  }
+  return null;
+}
+
+function matchCategory(title: string, cats: Category[]) {
+  const t = ` ${title.toLowerCase().replace(/[^a-z0-9'\- ]/g, " ")} `;
+  let best: Category | null = null, len = 0;
+  for (const c of cats) for (const k of c.keywords ?? []) {
+    if (t.includes(` ${k} `) && k.length > len) { best = c; len = k.length; }
+  }
+  return best;
+}
+
+// Only when no keyword matched: the model picks one of our category names, nothing else
+async function aiCategory(title: string, cats: Category[]) {
+  if (!OPENAI || !title) return null;
+  const names = cats.map((c) => c.category_name);
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${OPENAI}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: Deno.env.get("OPENAI_MODEL") ?? "gpt-4o-mini",
+      temperature: 0,
+      messages: [
+        { role: "system", content: "Classify a retail product into exactly one of the given categories for shipping. Answer with the JSON schema only." },
+        { role: "user", content: `Product: ${title}` },
+      ],
+      response_format: { type: "json_schema", json_schema: { name: "category", strict: true, schema: {
+        type: "object", additionalProperties: false, required: ["category"],
+        properties: { category: { type: "string", enum: names } } } } },
+    }),
+    signal: AbortSignal.timeout(15000),
+  }).catch(() => null);
+  if (!res || !res.ok) return null;
+  try {
+    const name = JSON.parse((await res.json()).choices[0].message.content).category;
+    return cats.find((c) => c.category_name === name) ?? null;
+  } catch { return null; }
+}
+
+async function callFunction(name: string, body: unknown) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${SERVICE_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(25000),
+  }).catch(() => null);
+  if (!res || !res.ok) return null;
+  return await res.json().catch(() => null);
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -76,65 +219,116 @@ Deno.serve(async (req) => {
     .eq("client_hash", clientHash).gte("created_at", since);
   if ((count ?? 0) >= RATE_LIMIT) return json({ error: "too_many_requests" }, 429);
 
-  const { data: rows } = await db.from("app_settings").select("key, value");
+  const key = urlKey(url);
+  const asin = key.startsWith("amazon:") ? key.slice(7) : null;
+  const [{ data: rows }, { data: cats }] = await Promise.all([
+    db.from("app_settings").select("key, value"),
+    db.from("category_defaults").select("category_name, default_weight_lbs, default_length, default_width, default_height, keywords"),
+  ]);
   const s = { ...DEFAULTS };
   for (const r of rows ?? []) { const n = parseFloat(r.value); if (r.key in s && Number.isFinite(n)) s[r.key] = n; }
 
-  // ---- weight and box
-  let weight: number | null = null, dims: [number, number, number] | null = null;
-  let source = "", category: string | null = null, title: string | null = null;
-  let price: number | null = null, image: string | null = null;
+  let title: string | null = null, price: number | null = null, image: string | null = null;
+  let box: Box = { weight: null, dims: null };
+  let source = "", category: string | null = null, fromCache = false;
+  const done = () => box.weight !== null && box.dims !== null;
 
-  const { data: memory } = await db.from("product_memory").select("product_title, weight, price, image_url").eq("url", url).maybeSingle();
-  if (memory?.weight) {
-    weight = Number(memory.weight); source = "confirmed";
-    title = memory.product_title; price = num(memory.price); image = memory.image_url;
+  // 1. measured at our warehouse
+  let mem = (await db.from("product_memory").select("*").eq("url_key", key).maybeSingle()).data;
+  if (!mem && asin) mem = (await db.from("product_memory").select("*").eq("asin", asin).maybeSingle()).data;
+  if (mem?.weight) {
+    box = { weight: Number(mem.weight), dims: mem.length_in ? [Number(mem.length_in), Number(mem.width_in), Number(mem.height_in)] : null };
+    if (done()) source = "confirmed";
+    title = mem.product_title; price = num(mem.price); image = mem.image_url;
   }
-  const { data: cached } = await db.from("product_cache").select("*").eq("url", url).maybeSingle();
-  const fresh = cached && Date.now() - new Date(cached.updated_at).getTime() < CACHE_DAYS * 86_400_000;
-  if (fresh && cached.length_in) dims = [Number(cached.length_in), Number(cached.width_in), Number(cached.height_in)];
-  if (fresh && weight === null && cached.weight_lbs) { weight = Number(cached.weight_lbs); source = "cache"; image ??= cached.image_url; }
 
-  const [meta, est] = await Promise.all([
-    title && price ? null : callFunction("fetch-metadata", { url }),
-    weight !== null && dims ? null : callFunction("extract-product-weight", { url, productName: title ?? "" }),
-  ]);
-  if (meta && meta.title !== "Manual Entry Required") {
-    title ??= meta.title ?? null; price ??= num(meta.price); image ??= meta.image ?? null;
-  }
-  if (est && !est.error) {
-    if (weight === null && est.weightLbs) { weight = Number(est.weightLbs); source = est.confidence === "high" ? "store" : "category"; }
-    if (!dims && est.lengthInch) dims = [Number(est.lengthInch), Number(est.widthInch), Number(est.heightInch)];
-    category = est.category ?? null; price ??= num(est.price); title ??= est.productName ?? null;
-    if (!fresh) {
-      await db.from("product_cache").upsert({
-        url, weight_lbs: est.weightLbs ?? null, length_in: est.lengthInch ?? null, width_in: est.widthInch ?? null,
-        height_in: est.heightInch ?? null, image_url: image, updated_at: new Date().toISOString(),
-      }, { onConflict: "url" });
+  // 2. an earlier reading of this link
+  if (!done()) {
+    const { data: c } = await db.from("product_cache").select("*").eq("url_key", key).maybeSingle();
+    if (c && Date.now() - new Date(c.updated_at).getTime() < CACHE_DAYS * 86_400_000 && c.weight_lbs && c.length_in) {
+      box = { weight: Number(c.weight_lbs), dims: [Number(c.length_in), Number(c.width_in), Number(c.height_in)] };
+      source = c.source ?? "cache"; fromCache = true; category = c.category ?? null; title ??= c.product_name ?? null; image ??= c.image_url ?? null;
     }
   }
 
-  // ---- price, same rule as the order card
-  const needsReview = price === null || weight === null || !dims;
+  // title, price and picture from the store page (free, per-store handlers)
+  if (!title || price === null) {
+    const meta = await callFunction("fetch-metadata", { url });
+    if (meta && meta.title !== "Manual Entry Required") {
+      title ??= meta.title ?? null; price ??= num(meta.price); image ??= meta.image ?? null;
+    }
+  }
+
+  // 3. Amazon link: its own package data
+  if (!done() && asin) {
+    const a = await amazonPackage(asin);
+    if (a) {
+      title ??= a.title; price ??= a.price; image ??= a.image;
+      if (a.box.weight && a.box.dims) { box = a.box; source = "store"; }
+    }
+  }
+
   title = decode(title);
+
+  // 4. the same product on other stores
+  if (!done() && title) {
+    const o = await otherStores(title);
+    if (o) { box = o.box; source = o.via === "warehouse" ? "confirmed" : "other_store"; }
+  }
+
+  // 5-6. our category boxes, picked by keyword, else by the model
+  if (!done() && title) {
+    const list = (cats ?? []) as Category[];
+    let c = matchCategory(title, list);
+    let how = "category";
+    if (!c) { c = await aiCategory(title, list); how = "ai"; }
+    c ??= list.find((x) => x.category_name === "other") ?? null;
+    if (c) {
+      box = { weight: box.weight ?? Number(c.default_weight_lbs), dims: box.dims ?? [Number(c.default_length), Number(c.default_width), Number(c.default_height)] };
+      source = how; category = c.category_name;
+    }
+  }
+
+  if (done() && source !== "confirmed" && !fromCache) {
+    await db.from("product_cache").upsert({
+      url, url_key: key, product_name: title, category, source, image_url: image,
+      weight_lbs: box.weight, length_in: box.dims![0], width_in: box.dims![1], height_in: box.dims![2],
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "url" });
+  }
+
+  // ---- price
+  const needsReview = price === null || !done();
   let out: Record<string, unknown> = { title, image, quantity, needs_review: needsReview };
   if (!needsReview) {
-    const volumetric = dims![0] * dims![1] * dims![2] / s.volumetric_divisor;
-    let chargeable = Math.max(weight!, volumetric) * quantity;
+    const priceFor = (chargeable: number) => {
+      const shipping = chargeable < 0.5 ? s.min_shipping : chargeable * s.shipping_rate_per_lb;
+      const item = price! * quantity;
+      const customs = item * s.customs_rate / 100;
+      return { shipping, item, customs, total: item + shipping + customs + s.service_fee };
+    };
+    const volumetric = box.dims![0] * box.dims![1] * box.dims![2] / s.volumetric_divisor;
+    let chargeable = Math.max(box.weight!, volumetric) * quantity;
     if (s.quote_rounding_step_lb > 0) chargeable = Math.ceil(chargeable / s.quote_rounding_step_lb - 1e-9) * s.quote_rounding_step_lb;
-    const shipping = chargeable < 0.5 ? s.min_shipping : chargeable * s.shipping_rate_per_lb;
-    const item = price! * quantity;
-    const customs = item * s.customs_rate / 100;
-    const total = item + shipping + customs + s.service_fee;
+    const confirmed = source === "confirmed";
+    const margin = confirmed ? 0 : s.quote_safety_margin;
+    const expected = priceFor(chargeable);
+    const ceiling = priceFor(chargeable * (1 + margin));
     out = {
       ...out,
-      weight: { actual_lb: r2(weight! * quantity), volumetric_lb: r2(volumetric * quantity), chargeable_lb: r2(chargeable),
-                source, category, estimated: source !== "confirmed" && source !== "store" },
-      lines: { product_usd: r2(item), shipping_usd: r2(shipping), customs_usd: r2(customs), fee_usd: r2(s.service_fee) },
-      total_usd: r2(total),
-      total_iqd: Math.round(total * s.market_rate / 250) * 250,
+      weight: {
+        actual_lb: r2(box.weight! * quantity), volumetric_lb: r2(volumetric * quantity), chargeable_lb: r2(chargeable),
+        dims_in: box.dims!.map(r2), source, category, estimated: !confirmed, margin,
+      },
+      lines: { product_usd: r2(expected.item), shipping_usd: r2(expected.shipping), customs_usd: r2(expected.customs), fee_usd: r2(s.service_fee) },
+      total_usd: r2(expected.total),
+      max_total_usd: r2(ceiling.total),
+      total_iqd: Math.round(expected.total * s.market_rate / 250) * 250,
+      max_total_iqd: Math.round(ceiling.total * s.market_rate / 250) * 250,
     };
   }
-  const { data: q } = await db.from("quote_requests").insert({ url, quantity, weight_source: source || null, breakdown: out, client_hash: clientHash }).select("id").single();
+  const { data: q } = await db.from("quote_requests").insert({
+    url, url_key: key, quantity, weight_source: source || null, breakdown: out, client_hash: clientHash,
+  }).select("id").single();
   return json({ quote_id: q?.id ?? null, ...out });
 });

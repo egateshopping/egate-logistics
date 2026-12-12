@@ -26,3 +26,15 @@ Target: GitHub (this repo) → Cloudflare Pages (the app) + Supabase project `bm
 ## Still to decide
 - `src/hooks/useAppSettings.ts` prices in IQD from actual weight only, while the admin order card
   uses volumetric weight; the two should become one rule.
+
+## Weights v2 (`20261213000000_weights_v2.sql`)
+- `product_memory` is the warehouse's record: the admin order card has a "Weighed and measured at the warehouse"
+  box; ticking it saves weight and box to `product_memory` under the link's key (`product_url_key()`:
+  amazon:ASIN, ebay:ITEM, else host+path). The quote uses it first, also for the same Amazon ASIN reached from another link.
+- The quote then tries: cached reading, the Amazon link's package data, the same product found on Amazon through a
+  Google search (Scrapingdog), sizes in search snippets, keyword categories in `category_defaults`, and only then
+  asks OpenAI to pick one of those categories.
+- Estimates carry a ceiling: chargeable weight × (1 + `quote_safety_margin`, default 0.15).
+- `weight_estimate_accuracy` (SQL editor) compares each estimate with the weight later measured.
+- Adds `orders.deposit_paid`, `orders.remaining_amount`, `orders.payment_notes`, `profiles.is_loyal`,
+  `profiles.customer_notes`, which the app used but no migration created.

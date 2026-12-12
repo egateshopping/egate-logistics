@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -71,6 +72,8 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
   const [isTrackingDialogOpen, setIsTrackingDialogOpen] = useState(false);
   const [isPaymentDialogOpen, setIsPaymentDialogOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  // weighed and measured at the warehouse: saved to product memory so the same product is priced exactly next time
+  const [measuredAtWarehouse, setMeasuredAtWarehouse] = useState(false);
   const [isFetchingImage, setIsFetchingImage] = useState(false);
   const [isLoyalLoading, setIsLoyalLoading] = useState(false);
   const [isDelayDialogOpen, setIsDelayDialogOpen] = useState(false);
@@ -189,6 +192,23 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
         status: "pending_payment",
       })
       .eq("id", order.id);
+    if (!error && measuredAtWarehouse && order.quantity === 1 && pricing.weight_lbs > 0) {
+      const { error: memoryError } = await supabase.from("product_memory").upsert({
+        url: order.product_url,
+        product_title: order.product_title,
+        image_url: productImageUrl || order.product_image || null,
+        price: pricing.base_item_cost || null,
+        weight: pricing.weight_lbs,
+        length_in: pricing.length_in || null,
+        width_in: pricing.width_in || null,
+        height_in: pricing.height_in || null,
+        source: "warehouse",
+        measured_at: new Date().toISOString(),
+        order_id: order.id,
+      } as any, { onConflict: "url_key" });
+      if (memoryError) toast.error("Pricing saved, but the measured weight was not saved to product memory");
+      else toast.success("📦 Measured weight saved: this product will be priced exactly next time");
+    }
     setIsSaving(false);
     if (error) {
       toast.error("Failed to save");
@@ -543,6 +563,17 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
                           </div>
                         ))}
                       </div>
+                      <label className="flex items-start gap-2 pt-1 text-xs cursor-pointer">
+                        <Checkbox
+                          checked={measuredAtWarehouse}
+                          disabled={order.quantity !== 1}
+                          onCheckedChange={(v) => setMeasuredAtWarehouse(v === true)}
+                        />
+                        <span>
+                          Weighed and measured at the warehouse — save to product memory
+                          {order.quantity !== 1 && <span className="block text-muted-foreground">Only for single-item orders, so the weight is per unit</span>}
+                        </span>
+                      </label>
                     </div>
 
                     <div className="space-y-2 p-3 bg-muted/30 rounded-lg border">
