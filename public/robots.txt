@@ -1,14 +1,15 @@
-User-agent: Googlebot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
-User-agent: Twitterbot
-Allow: /
-
-User-agent: facebookexternalhit
-Allow: /
-
+# The customer app: the sign-in and store pages may be indexed; accounts, orders and staff screens are private.
 User-agent: *
-Allow: /
+Allow: /$
+Allow: /stores
+Allow: /login
+Allow: /signup
+Allow: /terms
+Disallow: /admin
+Disallow: /warehouse
+Disallow: /dashboard
+Disallow: /order
+Disallow: /profile
+Disallow: /shipment
+
+Sitemap: https://egate.international/sitemap.xml
