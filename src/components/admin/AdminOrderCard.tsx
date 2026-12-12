@@ -542,7 +542,7 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
                         <div className="space-y-1">
                           <Label className="text-xs text-muted-foreground">Chargeable</Label>
                           <div className="h-9 flex items-center px-3 bg-primary/10 rounded-md border border-primary/20">
-                            <span className="font-bold text-primary text-sm">{chargeable} lbs</span>
+                            <span className="font-semibold text-primary text-sm">{chargeable} lbs</span>
                           </div>
                         </div>
                       </div>
@@ -590,9 +590,9 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
                         </div>
                       ))}
                       <div className="border-t pt-2 flex justify-between items-center">
-                        <span className="font-bold">Total</span>
+                        <span className="font-semibold">Total</span>
                         <div className="text-right">
-                          <p className="font-bold text-lg text-primary">${total}</p>
+                          <p className="font-semibold text-lg text-primary">${total}</p>
                           <p className="text-xs text-muted-foreground">AED {totalAED}</p>
                         </div>
                       </div>
@@ -600,7 +600,7 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
                       <div className="border-t pt-2 mt-1 space-y-1.5">
                         <div className="flex justify-between text-sm">
                           <span className="text-muted-foreground">💱 Price in IQD (market)</span>
-                          <span className="font-bold text-primary">{Math.round(total * settings.marketRate).toLocaleString()} IQD</span>
+                          <span className="font-semibold text-primary">{Math.round(total * settings.marketRate).toLocaleString()} IQD</span>
                         </div>
                         <div className="flex justify-between text-sm font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400 px-2 py-1.5 rounded-lg">
                           <span>🏛️ Customs (IQD)</span>
@@ -656,8 +656,8 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
                         <span className="font-medium text-success">${depositPaid}</span>
                       </div>
                       <div className="flex justify-between text-sm border-t pt-2">
-                        <span className="font-bold">Remaining on Delivery</span>
-                        <span className="font-bold text-warning">${remaining}</span>
+                        <span className="font-semibold">Remaining on Delivery</span>
+                        <span className="font-semibold text-warning">${remaining}</span>
                       </div>
                     </div>
                     <div className="space-y-1">

@@ -138,8 +138,8 @@ export default function Admin() {
       <div className="container py-8">
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h1 className="text-2xl font-extrabold">Egate Control Panel</h1>
-            <p className="text-muted-foreground mt-1 font-light">Manage orders, customers, and disputes</p>
+            <h1 className="text-2xl font-semibold">Egate Control Panel</h1>
+            <p className="text-muted-foreground mt-1">Manage orders, customers, and disputes</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link to="/admin/shipments">
@@ -179,22 +179,22 @@ export default function Admin() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           <div className="p-4 rounded-xl bg-card border border-border">
             <Package className="h-5 w-5 text-muted-foreground mb-2" />
-            <p className="text-2xl font-display font-bold">{stats.totalOrders}</p>
+            <p className="text-2xl font-display font-semibold">{stats.totalOrders}</p>
             <p className="text-xs text-muted-foreground">Total Orders</p>
           </div>
           <div className="p-4 rounded-xl bg-warning/5 border border-warning/20">
             <DollarSign className="h-5 w-5 text-warning mb-2" />
-            <p className="text-2xl font-display font-bold text-warning">{stats.pendingPayment}</p>
+            <p className="text-2xl font-display font-semibold text-warning">{stats.pendingPayment}</p>
             <p className="text-xs text-muted-foreground">Pending Payment</p>
           </div>
           <div className="p-4 rounded-xl bg-primary/5 border border-primary/20">
             <Truck className="h-5 w-5 text-primary mb-2" />
-            <p className="text-2xl font-display font-bold text-primary">{stats.inProgress}</p>
+            <p className="text-2xl font-display font-semibold text-primary">{stats.inProgress}</p>
             <p className="text-xs text-muted-foreground">In Progress</p>
           </div>
           <div className="p-4 rounded-xl bg-destructive/5 border border-destructive/20">
             <AlertTriangle className="h-5 w-5 text-destructive mb-2" />
-            <p className="text-2xl font-display font-bold text-destructive">{stats.openDisputes}</p>
+            <p className="text-2xl font-display font-semibold text-destructive">{stats.openDisputes}</p>
             <p className="text-xs text-muted-foreground">Open Disputes</p>
           </div>
         </div>

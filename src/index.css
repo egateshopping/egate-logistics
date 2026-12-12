@@ -2,35 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap');
 
-/* Egate Shopping Brand Identity */
+/* Egate International brand: the same palette, type and radius as the website (egate-v5).
+   Blue #1A2DD6 for actions, navy #111C33 for ink and dark bands, surface #F4F6FA. No gradients. */
 
 @layer base {
   :root {
     /* Core Brand - Egate Blue */
     --background: 0 0% 100%;
-    --foreground: 237 25% 15%;
+    --foreground: 221 50% 13%;
 
     --card: 0 0% 100%;
-    --card-foreground: 237 25% 15%;
+    --card-foreground: 221 50% 13%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 237 25% 15%;
+    --popover-foreground: 221 50% 13%;
 
     /* Primary - Egate Blue #1923D3 = hsl(237, 81%, 46%) */
-    --primary: 237 81% 46%;
+    --primary: 234 78% 47%;
     --primary-foreground: 0 0% 100%;
 
     /* Secondary - Light Gray */
-    --secondary: 0 0% 96%;
-    --secondary-foreground: 237 25% 25%;
+    --secondary: 220 38% 97%;
+    --secondary-foreground: 221 50% 13%;
 
-    --muted: 0 0% 96%;
-    --muted-foreground: 237 15% 45%;
+    --muted: 220 38% 97%;
+    --muted-foreground: 219 16% 35%;
 
     /* Accent - Egate Orange #F3971B = hsl(35, 90%, 53%) */
-    --accent: 35 90% 53%;
+    --accent: 234 78% 47%;
     --accent-foreground: 0 0% 100%;
 
     --destructive: 0 72% 51%;
@@ -44,55 +44,55 @@
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
 
-    --border: 0 0% 90%;
-    --input: 0 0% 90%;
-    --ring: 237 81% 46%;
+    --border: 220 22% 89%;
+    --input: 220 22% 85%;
+    --ring: 234 78% 47%;
 
     --radius: 0.75rem;
 
     /* Custom gradients */
-    --gradient-hero: linear-gradient(135deg, hsl(237 81% 46%) 0%, hsl(237 81% 56%) 100%);
-    --gradient-accent: linear-gradient(135deg, hsl(35 90% 53%) 0%, hsl(35 90% 63%) 100%);
-    --gradient-dark: linear-gradient(135deg, hsl(237 25% 15%) 0%, hsl(237 30% 25%) 100%);
+    --gradient-hero: hsl(234 78% 47%);
+    --gradient-accent: hsl(234 78% 47%);
+    --gradient-dark: #111c33;
     
     /* Shadows */
     --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
     --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.08), 0 2px 4px -2px rgb(0 0 0 / 0.05);
     --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.08), 0 4px 6px -4px rgb(0 0 0 / 0.05);
     --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.05);
-    --shadow-glow: 0 0 20px hsl(237 81% 46% / 0.3);
+    --shadow-glow: 0 14px 32px -18px rgb(17 28 51 / .45);
 
     /* Sidebar */
-    --sidebar-background: 237 25% 15%;
+    --sidebar-background: 221 50% 13%;
     --sidebar-foreground: 0 0% 95%;
-    --sidebar-primary: 35 90% 53%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 237 25% 22%;
+    --sidebar-primary: 0 0% 100%;
+    --sidebar-primary-foreground: 221 50% 13%;
+    --sidebar-accent: 221 36% 18%;
     --sidebar-accent-foreground: 0 0% 95%;
-    --sidebar-border: 237 25% 25%;
-    --sidebar-ring: 35 90% 53%;
+    --sidebar-border: 221 36% 22%;
+    --sidebar-ring: 234 78% 60%;
   }
 
   .dark {
-    --background: 237 25% 10%;
-    --foreground: 0 0% 95%;
+    --background: 221 50% 9%;
+    --foreground: 0 0% 100%;
 
-    --card: 237 25% 13%;
-    --card-foreground: 0 0% 95%;
+    --card: 221 36% 14%;
+    --card-foreground: 0 0% 100%;
 
-    --popover: 237 25% 13%;
-    --popover-foreground: 0 0% 95%;
+    --popover: 221 36% 14%;
+    --popover-foreground: 0 0% 100%;
 
-    --primary: 237 81% 55%;
+    --primary: 234 85% 62%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 237 25% 18%;
-    --secondary-foreground: 0 0% 90%;
+    --secondary: 221 36% 18%;
+    --secondary-foreground: 0 0% 95%;
 
-    --muted: 237 25% 18%;
-    --muted-foreground: 237 15% 60%;
+    --muted: 221 36% 18%;
+    --muted-foreground: 219 12% 64%;
 
-    --accent: 35 90% 53%;
+    --accent: 234 85% 62%;
     --accent-foreground: 0 0% 100%;
 
     --destructive: 0 62% 50%;
@@ -104,18 +104,18 @@
     --warning: 38 92% 55%;
     --warning-foreground: 0 0% 0%;
 
-    --border: 237 25% 22%;
-    --input: 237 25% 22%;
-    --ring: 237 81% 55%;
+    --border: 221 30% 22%;
+    --input: 221 30% 24%;
+    --ring: 234 85% 62%;
 
-    --sidebar-background: 237 30% 8%;
+    --sidebar-background: 221 50% 7%;
     --sidebar-foreground: 0 0% 95%;
-    --sidebar-primary: 35 90% 53%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 237 30% 15%;
+    --sidebar-primary: 0 0% 100%;
+    --sidebar-primary-foreground: 221 50% 13%;
+    --sidebar-accent: 221 36% 15%;
     --sidebar-accent-foreground: 0 0% 95%;
-    --sidebar-border: 237 25% 18%;
-    --sidebar-ring: 35 90% 53%;
+    --sidebar-border: 221 36% 18%;
+    --sidebar-ring: 234 85% 62%;
   }
 }
 
@@ -126,19 +126,41 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: 'Montserrat', system-ui, sans-serif;
+    font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  }
+
+  html[lang="ar"] body {
+    font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, sans-serif;
+    line-height: 1.7;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Montserrat', system-ui, sans-serif;
+    font-family: inherit;
   }
 
   h1 {
-    @apply font-extrabold tracking-tight;
+    @apply font-semibold;
+    letter-spacing: -0.025em;
   }
 
   h2, h3, h4, h5, h6 {
-    @apply font-semibold tracking-tight;
+    @apply font-semibold;
+    letter-spacing: -0.01em;
+  }
+
+  html[lang="ar"] :is(h1, h2, h3, h4, h5, h6) {
+    letter-spacing: 0;
+    line-height: 1.35;
+  }
+
+  /* buttons answer the press, as on the website */
+  button:not(:disabled):active {
+    transform: scale(0.97);
+  }
+  button {
+    transition-property: color, background-color, border-color, opacity, transform;
+    transition-duration: 160ms;
+    transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
   }
 }
 

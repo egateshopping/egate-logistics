@@ -1,3 +1,4 @@
+import { useLanguage } from '@/contexts/LanguageContext';
 import { useState } from 'react';
 import { Link2, Loader2, ArrowRight, Package } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -7,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 
 export function ProductLinkInput() {
+  const isAr = useLanguage().lang === 'ar';
   const [url, setUrl] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [productPreview, setProductPreview] = useState<{
@@ -64,7 +66,7 @@ export function ProductLinkInput() {
           </div>
           <Input
             type="url"
-            placeholder="Paste any US product link here..."
+            placeholder={isAr ? 'الصق رابط أي منتج أمريكي هنا' : 'Paste any US product link here...'}
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onPaste={(e) => {
@@ -121,7 +123,7 @@ export function ProductLinkInput() {
       )}
 
       <div className="flex flex-wrap items-center justify-center gap-2 text-sm text-muted-foreground">
-        <span>Supported stores:</span>
+        <span>{isAr ? 'متاجر مدعومة:' : 'Supported stores:'}</span>
         {['Amazon', 'eBay', 'Nike', 'Apple', 'Best Buy'].map((store) => (
           <span 
             key={store}
@@ -130,7 +132,7 @@ export function ProductLinkInput() {
             {store}
           </span>
         ))}
-        <span>+ more</span>
+        <span>{isAr ? '+ المزيد' : '+ more'}</span>
       </div>
     </div>
   );

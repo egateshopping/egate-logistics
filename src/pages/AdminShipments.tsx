@@ -172,11 +172,11 @@ export default function AdminShipments() {
               </Button>
             </Link>
             <div>
-              <h1 className="text-2xl font-extrabold flex items-center gap-2">
+              <h1 className="text-2xl font-semibold flex items-center gap-2">
                 <Truck className="h-6 w-6 text-primary" />
                 Shipments Management
               </h1>
-              <p className="text-muted-foreground mt-1 font-light">
+              <p className="text-muted-foreground mt-1">
                 Manage consolidated shipments and COD
               </p>
             </div>
@@ -188,27 +188,27 @@ export default function AdminShipments() {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
           <div className="p-4 rounded-xl bg-card border border-border">
             <Truck className="h-5 w-5 text-muted-foreground mb-2" />
-            <p className="text-2xl font-display font-bold">{stats.totalShipments}</p>
+            <p className="text-2xl font-display font-semibold">{stats.totalShipments}</p>
             <p className="text-xs text-muted-foreground">Total Shipments</p>
           </div>
           <div className="p-4 rounded-xl bg-warning/5 border border-warning/20">
             <Package className="h-5 w-5 text-warning mb-2" />
-            <p className="text-2xl font-display font-bold text-warning">{stats.readyForPickup}</p>
+            <p className="text-2xl font-display font-semibold text-warning">{stats.readyForPickup}</p>
             <p className="text-xs text-muted-foreground">Ready for Pickup</p>
           </div>
           <div className="p-4 rounded-xl bg-primary/5 border border-primary/20">
             <Truck className="h-5 w-5 text-primary mb-2" />
-            <p className="text-2xl font-display font-bold text-primary">{stats.inTransit}</p>
+            <p className="text-2xl font-display font-semibold text-primary">{stats.inTransit}</p>
             <p className="text-xs text-muted-foreground">In Transit</p>
           </div>
           <div className="p-4 rounded-xl bg-destructive/5 border border-destructive/20">
             <DollarSign className="h-5 w-5 text-destructive mb-2" />
-            <p className="text-2xl font-display font-bold text-destructive">{stats.codPending}</p>
+            <p className="text-2xl font-display font-semibold text-destructive">{stats.codPending}</p>
             <p className="text-xs text-muted-foreground">COD Pending</p>
           </div>
           <div className="p-4 rounded-xl bg-success/5 border border-success/20">
             <DollarSign className="h-5 w-5 text-success mb-2" />
-            <p className="text-2xl font-display font-bold text-success">${stats.totalRevenue.toFixed(2)}</p>
+            <p className="text-2xl font-display font-semibold text-success">${stats.totalRevenue.toFixed(2)}</p>
             <p className="text-xs text-muted-foreground">Total Revenue</p>
           </div>
         </div>

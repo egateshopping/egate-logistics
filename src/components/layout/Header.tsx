@@ -8,7 +8,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import egateLogo from '@/assets/egate-logo.png';
+import { BrandLogo } from './BrandLogo';
 
 export function Header() {
   const { user, profile, isAdmin, isWarehouse, signOut } = useAuth();
@@ -23,8 +23,8 @@ export function Header() {
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container flex h-16 items-center justify-between">
-        <Link to="/" className="flex items-center">
-          <img src={egateLogo} alt="Egate Shopping" className="h-10 w-auto object-contain" />
+        <Link to="/" className="flex items-center shrink-0">
+          <BrandLogo className="h-5 sm:h-6 w-auto shrink-0" />
         </Link>
 
         <nav className="hidden md:flex items-center gap-1">
@@ -65,13 +65,13 @@ export function Header() {
           )}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
           {/* زر الوضع الليلي */}
           <Button
             variant="ghost"
             size="sm"
             onClick={toggleTheme}
-            className="text-sm px-2"
+            className="hidden sm:inline-flex text-sm px-2"
             title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
           >
             {isDark ? '☀️' : '🌙'}
@@ -82,7 +82,7 @@ export function Header() {
             variant="ghost"
             size="sm"
             onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}
-            className="text-sm font-semibold px-3"
+            className="text-sm font-semibold px-2 sm:px-3"
             title="Switch Language"
           >
             {lang === 'en' ? 'عربي' : 'EN'}
@@ -129,9 +129,9 @@ export function Header() {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 sm:gap-2">
               <Link to="/login">
-                <Button variant="ghost" size="sm">{t('signIn')}</Button>
+                <Button variant="ghost" size="sm" className="px-2 sm:px-3">{t('signIn')}</Button>
               </Link>
               <Link to="/signup">
                 <Button size="sm" className="gradient-accent border-0 text-accent-foreground hover:opacity-90">

@@ -32,7 +32,7 @@ export function StoreMarquee() {
   return (
     <section className="py-12 bg-background border-y border-border/50 overflow-hidden">
       <div className="container mb-8 text-center">
-        <h2 className="text-2xl sm:text-3xl font-bold">
+        <h2 className="text-2xl sm:text-3xl font-semibold">
           {lang === 'ar'
             ? 'نتسوق من أمريكا والصين وأوروبا'
             : 'American, Chinese & European Stores'}
@@ -63,7 +63,7 @@ export function StoreMarquee() {
                     className="h-8 w-auto max-w-[110px] object-contain" />
                 </div>
               ) : (
-                <span className="font-bold text-base text-primary">{store.name}</span>
+                <span className="font-semibold text-base text-primary">{store.name}</span>
               )}
             </div>
           ))}

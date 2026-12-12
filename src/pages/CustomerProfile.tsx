@@ -86,7 +86,7 @@ export default function CustomerProfile() {
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-3 mb-3 flex-wrap">
-                <h1 className="text-2xl font-display font-bold">{profile.full_name || 'Unknown'}</h1>
+                <h1 className="text-2xl font-display font-semibold">{profile.full_name || 'Unknown'}</h1>
                 {profile.is_verified
                   ? <Badge className="bg-success/10 text-success border-success/20">✓ Verified</Badge>
                   : <Badge variant="outline" className="text-warning border-warning/50">Unverified</Badge>}
@@ -120,7 +120,7 @@ export default function CustomerProfile() {
                     <div className="text-sm min-w-0">
                       <p className="font-medium truncate">{(profile as any).address}</p>
                       {(profile as any).city && (
-                        <p className="text-muted-foreground">{(profile as any).city}, {(profile as any).country || 'Iraq'}</p>
+                        <p className="text-muted-foreground">{(profile as any).city}, {(profile as any).country || '—'}</p>
                       )}
                     </div>
                   </div>
@@ -147,18 +147,18 @@ export default function CustomerProfile() {
         <div className="grid grid-cols-3 gap-4 mb-8">
           <div className="p-5 rounded-xl bg-primary/5 border border-primary/20 text-center">
             <Package className="h-5 w-5 text-primary mb-2 mx-auto" />
-            <p className="text-3xl font-display font-bold text-primary">{orders.length}</p>
+            <p className="text-3xl font-display font-semibold text-primary">{orders.length}</p>
             <p className="text-sm text-muted-foreground">Total Orders</p>
           </div>
           <div className="p-5 rounded-xl bg-warning/5 border border-warning/20 text-center">
             <Package className="h-5 w-5 text-warning mb-2 mx-auto" />
-            <p className="text-3xl font-display font-bold text-warning">{activeOrders}</p>
+            <p className="text-3xl font-display font-semibold text-warning">{activeOrders}</p>
             <p className="text-sm text-muted-foreground">Active</p>
           </div>
           <div className="p-5 rounded-xl bg-success/5 border border-success/20 text-center">
             <DollarSign className="h-5 w-5 text-success mb-2 mx-auto" />
             <div>
-              <p className="text-2xl font-display font-bold text-success">${totalSpent.toFixed(0)}</p>
+              <p className="text-2xl font-display font-semibold text-success">${totalSpent.toFixed(0)}</p>
               <p className="text-xs text-muted-foreground">
                 {Math.round(totalSpent * settings.marketRate).toLocaleString()} IQD
               </p>

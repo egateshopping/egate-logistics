@@ -290,14 +290,14 @@ export function AdminShipmentCard({ shipment, profile, ordersCount, packageCodes
                         href={trackingUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-mono text-sm font-bold text-primary hover:underline flex items-center gap-1"
+                        className="font-mono text-sm font-semibold text-primary hover:underline flex items-center gap-1"
                         onClick={(e) => e.stopPropagation()}
                       >
                         {shipment.master_tracking_number}
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     ) : (
-                      <span className="font-mono text-sm font-bold">
+                      <span className="font-mono text-sm font-semibold">
                         {shipment.master_tracking_number || 'No Tracking'}
                       </span>
                     )}
@@ -335,7 +335,7 @@ export function AdminShipmentCard({ shipment, profile, ordersCount, packageCodes
                     <div className="flex items-center gap-1.5 mt-2 flex-wrap">
                       <Tag className="h-3 w-3 text-muted-foreground" />
                       {packageCodes.map((code, idx) => (
-                        <Badge key={idx} variant="secondary" className="text-[10px] font-mono font-bold px-1.5 py-0">
+                        <Badge key={idx} variant="secondary" className="text-[10px] font-mono font-semibold px-1.5 py-0">
                           {code}
                         </Badge>
                       ))}
@@ -500,7 +500,7 @@ export function AdminShipmentCard({ shipment, profile, ordersCount, packageCodes
                     <Label className="text-xs text-muted-foreground">Package Codes</Label>
                     <div className="flex flex-wrap gap-1.5 mt-1">
                       {packageCodes.map((code, idx) => (
-                        <Badge key={idx} variant="outline" className="font-mono font-bold text-xs">
+                        <Badge key={idx} variant="outline" className="font-mono font-semibold text-xs">
                           {code}
                         </Badge>
                       ))}

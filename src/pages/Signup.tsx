@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
+import { BrandLogo } from '@/components/layout/BrandLogo';
 
 export default function Signup() {
   const [fullName, setFullName] = useState('');
@@ -13,6 +14,7 @@ export default function Signup() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const { signUp } = useAuth();
   const navigate = useNavigate();
 
@@ -26,7 +28,7 @@ export default function Signup() {
       return;
     }
 
-    const { error } = await signUp(email, password, fullName);
+    const { error, needsConfirmation } = await signUp(email, password, fullName);
     
     if (error) {
       toast.error(error.message);
@@ -34,24 +36,24 @@ export default function Signup() {
       return;
     }
 
-    toast.success('Account created successfully!');
-    navigate('/dashboard');
+    if (needsConfirmation) {
+      setSentTo(email);
+      setIsLoading(false);
+      return;
+    }
+    navigate('/dashboard?welcome=1');
   };
 
   return (
     <div className="min-h-screen flex">
       {/* Left side - Decoration */}
-      <div className="hidden lg:flex flex-1 gradient-hero items-center justify-center p-12">
+      <div className="hidden lg:flex flex-1 gradient-dark items-center justify-center p-12">
         <div className="max-w-md text-center text-primary-foreground">
-          <div className="mb-8">
-            <span className="text-5xl font-extrabold tracking-tight text-white">
-              egate
-            </span>
-          </div>
-          <h2 className="text-3xl font-extrabold mb-4">
-            Join Thousands of Happy Shoppers
+          <BrandLogo onDark className="h-10 w-auto mx-auto mb-10" />
+          <h2 className="text-3xl font-semibold mb-4">
+            Shipping from the US to the Middle East since 2011
           </h2>
-          <p className="text-white/70 font-light">
+          <p className="text-white/70">
             Create your account today and start shopping from your favorite US stores with doorstep delivery.
           </p>
         </div>
@@ -61,20 +63,21 @@ export default function Signup() {
       <div className="flex-1 flex items-center justify-center p-8">
         <div className="w-full max-w-md space-y-8">
           <div className="text-center">
-            <Link to="/" className="inline-flex flex-col items-center gap-1 mb-8">
-              <span className="text-3xl font-extrabold tracking-tight">
-                <span className="text-primary">e</span>
-                <span className="text-primary">g</span>
-                <span className="text-primary">ate</span>
-              </span>
-              <span className="text-xs font-medium text-accent tracking-widest uppercase">
-                Discover, Share & Buy
-              </span>
-            </Link>
-            <h1 className="text-2xl font-extrabold">Create your account</h1>
-            <p className="text-muted-foreground mt-2 font-light">Start shopping from the US today</p>
+            <Link to="/" className="inline-flex mb-8"><BrandLogo className="h-8 w-auto" /></Link>
+            <h1 className="text-2xl font-semibold">Create your account</h1>
+            <p className="text-muted-foreground mt-2">Start shopping from the US today</p>
           </div>
 
+          {sentTo ? (
+            <div className="rounded-2xl border border-border bg-secondary p-6 text-center space-y-3" role="status">
+              <p className="font-semibold">Check your inbox</p>
+              <p className="text-sm text-muted-foreground">
+                We sent a confirmation link to <span className="font-medium text-foreground">{sentTo}</span>.
+                Open it to activate your account; it brings you straight to your orders page.
+              </p>
+              <p className="text-xs text-muted-foreground">Nothing after a few minutes? Check the spam folder.</p>
+            </div>
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2">
               <Label htmlFor="fullName">Full Name</Label>
@@ -134,6 +137,7 @@ export default function Signup() {
               )}
             </Button>
           </form>
+          )}
 
           <p className="text-center text-sm text-muted-foreground">
             Already have an account?{' '}

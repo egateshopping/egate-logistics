@@ -91,7 +91,7 @@ export default function AdminSettings() {
             <Settings className="h-5 w-5 text-primary" />
           </div>
           <div>
-            <h1 className="text-2xl font-display font-bold">Pricing Settings</h1>
+            <h1 className="text-2xl font-display font-semibold">Pricing Settings</h1>
             <p className="text-muted-foreground text-sm">Exchange rates and shipping fees</p>
           </div>
         </div>
@@ -175,7 +175,7 @@ export default function AdminSettings() {
                 <span>{(SF * MR).toLocaleString()} IQD</span>
               </div>
 
-              <div className="border-t pt-2 flex justify-between font-bold text-primary">
+              <div className="border-t pt-2 flex justify-between font-semibold text-primary">
                 <span>D = ما يدفعه الزبون</span>
                 <span>{Math.round(D).toLocaleString()} IQD</span>
               </div>

@@ -11,7 +11,7 @@ interface AuthContextType {
   isWarehouse: boolean;
   role: 'admin' | 'warehouse' | 'user';
   isLoading: boolean;
-  signUp: (email: string, password: string, fullName: string) => Promise<{ error: Error | null }>;
+  signUp: (email: string, password: string, fullName: string) => Promise<{ error: Error | null; needsConfirmation: boolean }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -82,15 +82,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signUp = async (email: string, password: string, fullName: string) => {
-    const { error } = await supabase.auth.signUp({
+    // the confirmation link brings the new customer straight to their orders page with a welcome
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        emailRedirectTo: window.location.origin,
+        emailRedirectTo: `${window.location.origin}/dashboard?welcome=1`,
         data: { full_name: fullName },
       },
     });
-    return { error: error as Error | null };
+    return { error: error as Error | null, needsConfirmation: !error && !data.session };
   };
 
   const signIn = async (email: string, password: string) => {

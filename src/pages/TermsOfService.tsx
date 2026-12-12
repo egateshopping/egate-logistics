@@ -54,7 +54,7 @@ export default function TermsOfService() {
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-primary/10 mb-4">
             <Shield className="h-7 w-7 text-primary" />
           </div>
-          <h1 className="text-3xl font-display font-bold mb-3">
+          <h1 className="text-3xl font-display font-semibold mb-3">
             {lang === 'ar' ? 'شروط الخدمة واتفاقية الاستخدام' : 'Terms of Service & Usage Agreement'}
           </h1>
           <p className="text-muted-foreground">

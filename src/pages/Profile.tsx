@@ -13,16 +13,19 @@ import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { getTierBySpend, getNextTier, getProgressToNextTier, LOYALTY_TIERS } from '@/lib/loyalty';
 import { MFASetup } from '@/components/profile/MFASetup';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useCurrency, findCountry } from '@/hooks/useCurrency';
 
 export default function Profile() {
+  const { countries } = useCurrency();
   const { user, profile, isLoading: authLoading, refreshProfile } = useAuth();
-  const { t, isRtl } = useLanguage();
+  const { t, isRtl, lang } = useLanguage();
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
   const [totalSpend, setTotalSpend] = useState(0);
   const [orderStats, setOrderStats] = useState({ total: 0, active: 0, delivered: 0 });
   const [formData, setFormData] = useState({
-    full_name: '', phone: '', address: '', city: '', country: 'Iraq',
+    full_name: '', phone: '', address: '', city: '', country: '',
   });
 
   useEffect(() => {
@@ -33,7 +36,7 @@ export default function Profile() {
         phone: profile.phone || '',
         address: (profile as any).address || '',
         city: (profile as any).city || '',
-        country: (profile as any).country || 'Iraq',
+        country: (profile as any).country || '',
       });
     }
     if (user) fetchOrderStats();
@@ -81,7 +84,7 @@ export default function Profile() {
     <Layout>
       <div className="container py-8 max-w-2xl" dir={isRtl ? 'rtl' : 'ltr'}>
         <div className="mb-8">
-          <h1 className="text-2xl font-display font-bold">{t('profileSettings')}</h1>
+          <h1 className="text-2xl font-display font-semibold">{t('profileSettings')}</h1>
         </div>
 
         <div className="p-6 rounded-2xl bg-card border border-border mb-6">
@@ -118,7 +121,7 @@ export default function Profile() {
             ].map(({ icon: Icon, value, label, color, bg }) => (
               <div key={label} className={`p-3 ${bg} rounded-xl text-center`}>
                 <Icon className={`h-5 w-5 mx-auto mb-1 ${color}`} />
-                <p className={`text-xl font-bold ${color}`}>{value}</p>
+                <p className={`text-xl font-semibold ${color}`}>{value}</p>
                 <p className="text-xs text-muted-foreground">{label}</p>
               </div>
             ))}
@@ -189,7 +192,7 @@ export default function Profile() {
                 <Label htmlFor="phone"><Phone className="h-4 w-4 inline mr-1" />{t('phone')}</Label>
                 <Input id="phone" type="tel" value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  placeholder="+964 xxx xxx xxxx" />
+                  placeholder="+971 5x xxx xxxx" />
               </div>
             </div>
             <div className="space-y-2">
@@ -203,13 +206,20 @@ export default function Profile() {
                 <Label htmlFor="city">{t('city')}</Label>
                 <Input id="city" value={formData.city}
                   onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                  placeholder="Baghdad" />
+                  />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="country">{t('country')}</Label>
-                <Input id="country" value={formData.country}
-                  onChange={(e) => setFormData({ ...formData, country: e.target.value })}
-                  placeholder="Iraq" />
+                {/* the country sets the currency shown on orders; stored as its code (AE, SA, ...) */}
+                <Select value={findCountry(countries, formData.country)?.code ?? ''}
+                  onValueChange={(v) => setFormData({ ...formData, country: v })}>
+                  <SelectTrigger id="country"><SelectValue placeholder="—" /></SelectTrigger>
+                  <SelectContent>
+                    {countries.map((c) => (
+                      <SelectItem key={c.code} value={c.code}>{lang === 'ar' ? c.name_ar : c.name_en} · {c.currency}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
             <div className="flex justify-end gap-3 pt-2">

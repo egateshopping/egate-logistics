@@ -1,6 +1,6 @@
 import { Mail, Phone, Globe, Facebook, Instagram } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import egateLogo from '@/assets/egate-logo.png';
+import { BrandLogo } from './BrandLogo';
 
 export function Footer() {
   return (
@@ -9,7 +9,7 @@ export function Footer() {
         <div className="grid gap-8 md:grid-cols-4">
           <div className="space-y-4">
             <Link to="/" className="flex flex-col gap-1">
-              <img src={egateLogo} alt="Egate Shopping" className="h-12 w-auto object-contain" />
+              <BrandLogo className="h-7 w-auto" />
             </Link>
             <p className="text-sm text-muted-foreground">
               Your trusted shopping partner connecting US stores to the Middle East.
@@ -117,15 +117,15 @@ export function Footer() {
             <h4 className="font-semibold mb-4">How It Works</h4>
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li className="flex items-start gap-2">
-                <span className="text-primary font-bold shrink-0">1.</span>
+                <span className="text-primary font-semibold shrink-0">1.</span>
                 Paste any US product link
               </li>
               <li className="flex items-start gap-2">
-                <span className="text-primary font-bold shrink-0">2.</span>
+                <span className="text-primary font-semibold shrink-0">2.</span>
                 We purchase & ship to our warehouse
               </li>
               <li className="flex items-start gap-2">
-                <span className="text-primary font-bold shrink-0">3.</span>
+                <span className="text-primary font-semibold shrink-0">3.</span>
                 We ship directly to your door
               </li>
               <li className="mt-3 text-xs">

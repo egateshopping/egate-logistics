@@ -281,10 +281,10 @@ export function CreateShipmentDialog({ onCreated }: CreateShipmentDialogProps) {
         {/* Summary */}
         {selectedIds.size > 0 && (
           <div className="grid grid-cols-4 gap-3 p-3 bg-primary/5 border border-primary/20 rounded-lg mb-4 text-sm">
-            <div><span className="text-muted-foreground text-xs">Selected</span><p className="font-bold">{selectedIds.size}</p></div>
-            <div><span className="text-muted-foreground text-xs">Weight</span><p className="font-bold">{chargeableWeight.toFixed(2)} lbs</p></div>
-            <div><span className="text-muted-foreground text-xs">Cost</span><p className="font-bold">${totalCost.toFixed(2)}</p></div>
-            <div><span className="text-muted-foreground text-xs">COD</span><p className="font-bold text-warning">${totalCost.toFixed(2)}</p></div>
+            <div><span className="text-muted-foreground text-xs">Selected</span><p className="font-semibold">{selectedIds.size}</p></div>
+            <div><span className="text-muted-foreground text-xs">Weight</span><p className="font-semibold">{chargeableWeight.toFixed(2)} lbs</p></div>
+            <div><span className="text-muted-foreground text-xs">Cost</span><p className="font-semibold">${totalCost.toFixed(2)}</p></div>
+            <div><span className="text-muted-foreground text-xs">COD</span><p className="font-semibold text-warning">${totalCost.toFixed(2)}</p></div>
           </div>
         )}
 
@@ -324,7 +324,7 @@ export function CreateShipmentDialog({ onCreated }: CreateShipmentDialogProps) {
                     {order.package_code && (
                       <>
                         <span>•</span>
-                        <span className="font-mono font-bold text-primary">{order.package_code}</span>
+                        <span className="font-mono font-semibold text-primary">{order.package_code}</span>
                       </>
                     )}
                     <span>•</span>

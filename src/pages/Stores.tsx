@@ -37,7 +37,7 @@ export default function Stores() {
     <Layout>
       <div className="container py-12" dir={isRtl ? 'rtl' : 'ltr'}>
         <div className="text-center mb-8">
-          <h1 className="text-3xl sm:text-4xl font-display font-bold mb-4">Store Directory</h1>
+          <h1 className="text-3xl sm:text-4xl font-display font-semibold mb-4">Store Directory</h1>
           <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
             Browse our supported stores — American, Chinese, and European.
           </p>
@@ -102,7 +102,7 @@ export default function Stores() {
                       className="w-16 h-16 object-contain mb-3 group-hover:scale-110 transition-transform"
                       onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                   ) : (
-                    <div className="w-16 h-16 rounded-xl bg-primary/10 flex items-center justify-center mb-3 text-primary font-display font-bold text-2xl">
+                    <div className="w-16 h-16 rounded-xl bg-primary/10 flex items-center justify-center mb-3 text-primary font-display font-semibold text-2xl">
                       {store.name[0]}
                     </div>
                   )}

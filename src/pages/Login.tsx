@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
-import egateLogo from '@/assets/egate-logo.png';
+import { BrandLogo } from '@/components/layout/BrandLogo';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -88,21 +88,21 @@ export default function Login() {
 
           <div className="text-center">
             <Link to="/" className="inline-block mb-8">
-              <img src={egateLogo} alt="Egate Shopping" className="h-14 w-auto mx-auto object-contain" />
+              <BrandLogo className="h-8 w-auto mx-auto" />
             </Link>
 
             {!mfaRequired ? (
               <>
-                <h1 className="text-2xl font-extrabold">Welcome back</h1>
-                <p className="text-muted-foreground mt-2 font-light">Sign in to your account to continue</p>
+                <h1 className="text-2xl font-semibold">Welcome back</h1>
+                <p className="text-muted-foreground mt-2">Sign in to your account to continue</p>
               </>
             ) : (
               <>
                 <div className="flex items-center justify-center w-14 h-14 rounded-2xl bg-primary/10 mx-auto mb-3">
                   <Shield className="h-7 w-7 text-primary" />
                 </div>
-                <h1 className="text-2xl font-extrabold">Two-Factor Authentication</h1>
-                <p className="text-muted-foreground mt-2 font-light">
+                <h1 className="text-2xl font-semibold">Two-Factor Authentication</h1>
+                <p className="text-muted-foreground mt-2">
                   Enter the 6-digit code from your authenticator app
                 </p>
               </>
@@ -179,12 +179,11 @@ export default function Login() {
       </div>
 
       {/* Right side — Decoration */}
-      <div className="hidden lg:flex flex-1 gradient-hero items-center justify-center p-12">
+      <div className="hidden lg:flex flex-1 gradient-dark items-center justify-center p-12">
         <div className="max-w-md text-center text-primary-foreground">
-          <img src={egateLogo} alt="Egate Shopping"
-            className="h-20 w-auto mx-auto mb-8 brightness-0 invert object-contain" />
-          <h2 className="text-3xl font-extrabold mb-4">Shop from America,<br />Delivered to You</h2>
-          <p className="text-white/70 font-light">
+          <BrandLogo onDark className="h-10 w-auto mx-auto mb-10" />
+          <h2 className="text-3xl font-semibold mb-4">Shop from America,<br />Delivered to You</h2>
+          <p className="text-white/70">
             Access thousands of US stores and get your products shipped directly to your doorstep in the Middle East.
           </p>
         </div>

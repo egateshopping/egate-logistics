@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { format } from 'date-fns';
 import type { Order, IssueType } from '@/lib/supabase';
 import { getStatusLabel, getStatusColor } from '@/lib/supabase';
+import { useCurrency } from '@/hooks/useCurrency';
 import { useAppSettings } from '@/hooks/useAppSettings';
 
 interface OrderCardProps { order: Order; onUpdate: () => void; }
@@ -26,6 +27,7 @@ const issueTypes: { value: IssueType; label: string }[] = [
 ];
 
 export function OrderCard({ order, onUpdate }: OrderCardProps) {
+  const { formatLocal } = useCurrency();
   const navigate = useNavigate();
   const { settings } = useAppSettings();
   const [isReportOpen, setIsReportOpen] = useState(false);
@@ -51,9 +53,7 @@ export function OrderCard({ order, onUpdate }: OrderCardProps) {
   };
 
   const totalAmount = Number(order.total_amount) || 0;
-  const totalIqd = totalAmount > 0
-    ? Math.round(totalAmount * settings.marketRate).toLocaleString() + ' IQD'
-    : null;
+  const totalIqd = totalAmount > 0 ? formatLocal(totalAmount) : null;
 
   // #16 — اقتطاع اسم المنتج الطويل
   const title = order.product_title || 'Product Order';
@@ -107,7 +107,7 @@ export function OrderCard({ order, onUpdate }: OrderCardProps) {
             <div>
               {totalAmount > 0 ? (
                 <>
-                  <span className="text-lg font-display font-bold">${totalAmount.toFixed(2)}</span>
+                  <span className="text-lg font-display font-semibold">${totalAmount.toFixed(2)}</span>
                   {totalIqd && (
                     <span className="text-xs text-muted-foreground ml-2">{totalIqd}</span>
                   )}

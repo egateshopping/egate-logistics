@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
   Package, Truck, CheckCircle, Clock, User,
   Phone, MapPin, Calendar, Plane, ExternalLink
@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useAppSettings } from '@/hooks/useAppSettings';
+import { useCurrency } from '@/hooks/useCurrency';
 import { supabase } from '@/lib/supabase';
 import { OrderCard } from '@/components/orders/OrderCard';
 import type { Order } from '@/lib/supabase';
@@ -30,6 +31,9 @@ interface Shipment {
 }
 
 export default function Dashboard() {
+  const [searchParams] = useSearchParams();
+  const welcome = searchParams.get('welcome') === '1';
+  const { formatLocal } = useCurrency();
   const { user, profile, isLoading: authLoading } = useAuth();
   const { t, isRtl } = useLanguage();
   const { settings } = useAppSettings();
@@ -105,6 +109,18 @@ export default function Dashboard() {
     <Layout>
       <div className="container py-8" dir={isRtl ? 'rtl' : 'ltr'}>
 
+        {welcome && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#111c33] p-6 text-white" role="status">
+            <div>
+              <p className="text-lg font-semibold">{isRtl ? 'أهلاً بك في Egate' : 'Welcome to Egate'}</p>
+              <p className="text-sm text-white/70">
+                {isRtl ? 'الصق رابط أي منتج من متجر أمريكي لترى سعره كاملاً قبل الطلب.' : 'Paste a link from any US store to see the full price before you order.'}
+              </p>
+            </div>
+            <Link to="/order/new"><Button variant="secondary">{isRtl ? 'اطلب أول منتج' : 'Order your first item'}</Button></Link>
+          </div>
+        )}
+
         {/* رأس الملف الشخصي */}
         <div className="mb-8 p-6 rounded-2xl bg-card border border-border">
           <div className="flex flex-col sm:flex-row sm:items-center gap-6">
@@ -112,7 +128,7 @@ export default function Dashboard() {
               <User className="h-8 w-8 text-primary-foreground" />
             </div>
             <div className="flex-1">
-              <h1 className="text-2xl font-display font-bold">{profile?.full_name || 'Welcome'}</h1>
+              <h1 className="text-2xl font-display font-semibold">{profile?.full_name || 'Welcome'}</h1>
               <div className="flex flex-wrap items-center gap-4 mt-2 text-sm text-muted-foreground">
                 {profile?.phone && (
                   <span className="flex items-center gap-1">
@@ -141,17 +157,17 @@ export default function Dashboard() {
         <div className="grid grid-cols-3 gap-4 mb-8">
           <div className="p-4 rounded-xl bg-card border border-border text-center">
             <Package className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
-            <p className="text-2xl font-display font-bold">{stats.total}</p>
+            <p className="text-2xl font-display font-semibold">{stats.total}</p>
             <p className="text-xs text-muted-foreground">{t('totalOrders')}</p>
           </div>
           <div className="p-4 rounded-xl bg-primary/5 border border-primary/20 text-center">
             <Truck className="h-6 w-6 mx-auto mb-2 text-primary" />
-            <p className="text-2xl font-display font-bold text-primary">{stats.active}</p>
+            <p className="text-2xl font-display font-semibold text-primary">{stats.active}</p>
             <p className="text-xs text-muted-foreground">{t('active')}</p>
           </div>
           <div className="p-4 rounded-xl bg-success/5 border border-success/20 text-center">
             <CheckCircle className="h-6 w-6 mx-auto mb-2 text-success" />
-            <p className="text-2xl font-display font-bold text-success">{stats.delivered}</p>
+            <p className="text-2xl font-display font-semibold text-success">{stats.delivered}</p>
             <p className="text-xs text-muted-foreground">Delivered</p>
           </div>
         </div>
@@ -260,10 +276,10 @@ export default function Dashboard() {
                       {shipment.chargeable_weight?.toFixed(2)} lbs
                     </div>
                     <div className="text-right">
-                      <p className="font-bold text-primary">${shipment.total_cost?.toFixed(2)}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {Math.round(shipment.total_cost * settings.marketRate).toLocaleString()} IQD
-                      </p>
+                      <p className="font-semibold text-primary">${shipment.total_cost?.toFixed(2)}</p>
+                      {formatLocal(shipment.total_cost) && (
+                        <p className="text-xs text-muted-foreground">{formatLocal(shipment.total_cost)}</p>
+                      )}
                     </div>
                   </div>
                 </Link>

@@ -119,7 +119,7 @@ export default function ShipmentDetails() {
                 <Plane className="h-6 w-6 text-primary" />
               </div>
               <div>
-                <h1 className="text-xl font-display font-bold">International Shipment</h1>
+                <h1 className="text-xl font-display font-semibold">International Shipment</h1>
                 <p className="text-sm text-muted-foreground">
                   Created {format(new Date(shipment.created_at), 'MMMM d, yyyy')}
                 </p>
@@ -134,7 +134,7 @@ export default function ShipmentDetails() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
             <div className="p-3 bg-muted/30 rounded-lg">
               <span className="text-xs text-muted-foreground">Tracking #</span>
-              <p className="font-mono text-sm font-bold mt-1">{shipment.master_tracking_number || '—'}</p>
+              <p className="font-mono text-sm font-semibold mt-1">{shipment.master_tracking_number || '—'}</p>
             </div>
             <div className="p-3 bg-muted/30 rounded-lg">
               <span className="text-xs text-muted-foreground">Carrier</span>
@@ -142,7 +142,7 @@ export default function ShipmentDetails() {
             </div>
             <div className="p-3 bg-muted/30 rounded-lg">
               <span className="text-xs text-muted-foreground">Total Packages</span>
-              <p className="font-bold text-sm mt-1">{orders.length}</p>
+              <p className="font-semibold text-sm mt-1">{orders.length}</p>
             </div>
             <div className="p-3 bg-muted/30 rounded-lg">
               <span className="text-xs text-muted-foreground">Payment</span>

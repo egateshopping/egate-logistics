@@ -169,11 +169,11 @@ export default function AdminWeightSettings() {
         </Button>
 
         <div className="mb-8">
-          <h1 className="text-2xl font-extrabold flex items-center gap-2">
+          <h1 className="text-2xl font-semibold flex items-center gap-2">
             <Scale className="h-6 w-6" />
             Weight Estimation Rules ⚖️
           </h1>
-          <p className="text-muted-foreground mt-1 font-light">
+          <p className="text-muted-foreground mt-1">
             Define keywords to auto-estimate product weights. Longer keywords match first.
           </p>
         </div>

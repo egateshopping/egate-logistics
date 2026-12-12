@@ -262,7 +262,7 @@ export default function Warehouse() {
       <div className="container py-8 max-w-4xl" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-display font-bold">{t.title}</h1>
+            <h1 className="text-2xl font-display font-semibold">{t.title}</h1>
             <p className="text-sm text-muted-foreground">{t.sub}</p>
           </div>
           <Button variant="outline" onClick={load} className="gap-2"><RefreshCw className="h-4 w-4" />{t.refresh}</Button>

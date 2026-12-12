@@ -185,7 +185,7 @@ export default function AdminCountries() {
         <Button variant="ghost" onClick={() => navigate('/admin')} className="gap-2"><ArrowLeft className="h-4 w-4" />{t.back}</Button>
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10"><Globe className="h-5 w-5 text-primary" /></div>
-          <div><h1 className="text-2xl font-display font-bold">{t.title}</h1><p className="text-sm text-muted-foreground">{t.sub}</p></div>
+          <div><h1 className="text-2xl font-display font-semibold">{t.title}</h1><p className="text-sm text-muted-foreground">{t.sub}</p></div>
         </div>
 
         <section className="rounded-2xl border border-border bg-card p-5 space-y-4">

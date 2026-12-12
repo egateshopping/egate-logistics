@@ -232,7 +232,7 @@ export default function NewOrder() {
         </Button>
 
         <div className="mb-8">
-          <h1 className="text-2xl font-display font-bold">New Order</h1>
+          <h1 className="text-2xl font-display font-semibold">New Order</h1>
           <p className="text-muted-foreground mt-1">Enter product details to place your order</p>
         </div>
 

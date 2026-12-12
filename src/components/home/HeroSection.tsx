@@ -1,22 +1,16 @@
 import { Package, Truck, ShieldCheck, Globe } from 'lucide-react';
 import { ProductLinkInput } from './ProductLinkInput';
 import { useLanguage } from '@/contexts/LanguageContext';
-import egateLogo from '@/assets/egate-logo.png';
 
 export function HeroSection() {
   const { t, isRtl } = useLanguage();
 
   return (
-    <section className="relative overflow-hidden bg-gradient-to-b from-primary/5 to-background" dir={isRtl ? 'rtl' : 'ltr'}>
+    <section className="relative overflow-hidden bg-secondary" dir={isRtl ? 'rtl' : 'ltr'}>
       <div className="container py-16 lg:py-28">
         <div className="text-center max-w-4xl mx-auto space-y-6">
-          {/* الشعار الرسمي */}
-          <div className="inline-flex flex-col items-center gap-2 animate-fade-in">
-            <img src={egateLogo} alt="Egate Shopping"
-              className="h-24 sm:h-28 w-auto object-contain" />
-          </div>
 
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight animate-fade-in whitespace-pre-line">
+          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-semibold animate-fade-in whitespace-pre-line">
             {t('heroTitle').split('\n').map((line, i) => (
               <span key={i}>
                 {i === 0 ? <><span className="text-primary">{line}</span><br /></> : line}
@@ -24,7 +18,7 @@ export function HeroSection() {
             ))}
           </h1>
 
-          <p className="text-lg text-muted-foreground max-w-xl mx-auto animate-fade-in font-light">
+          <p className="text-lg text-muted-foreground max-w-xl mx-auto animate-fade-in">
             {t('heroSubtitle')}
           </p>
 
@@ -46,7 +40,7 @@ export function HeroSection() {
                 <Icon className="h-5 w-5" />
               </div>
               <h3 className="font-semibold text-sm">{t(labelKey as any)}</h3>
-              <p className="text-xs text-muted-foreground mt-1 font-light">{t(descKey as any)}</p>
+              <p className="text-xs text-muted-foreground mt-1">{t(descKey as any)}</p>
             </div>
           ))}
         </div>

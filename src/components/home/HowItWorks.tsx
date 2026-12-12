@@ -28,7 +28,7 @@ export function HowItWorks() {
     <section className="py-20 bg-muted/30">
       <div className="container">
         <div className="text-center mb-16">
-          <h2 className="text-3xl sm:text-4xl font-display font-bold mb-4">
+          <h2 className="text-3xl sm:text-4xl font-display font-semibold mb-4">
             How It Works
           </h2>
           <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
@@ -47,7 +47,7 @@ export function HowItWorks() {
                   <div className="flex items-center justify-center w-24 h-24 rounded-2xl gradient-hero shadow-glow">
                     <step.icon className="h-10 w-10 text-primary-foreground" />
                   </div>
-                  <span className="absolute -top-2 -right-2 flex items-center justify-center w-8 h-8 rounded-full bg-background border-2 border-primary text-primary font-display font-bold text-sm">
+                  <span className="absolute -top-2 -right-2 flex items-center justify-center w-8 h-8 rounded-full bg-background border-2 border-primary text-primary font-display font-semibold text-sm">
                     {index + 1}
                   </span>
                 </div>

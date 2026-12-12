@@ -13,6 +13,7 @@ import { supabase } from "@/lib/supabase";
 import { getStatusLabel, getStatusColor } from "@/lib/supabase";
 import type { Order } from "@/lib/supabase";
 import { format } from "date-fns";
+import { useCurrency } from '@/hooks/useCurrency';
 import { useAppSettings } from "@/hooks/useAppSettings";
 
 // ── مراحل التتبع الصحيحة ─────────────────────────────────
@@ -56,6 +57,7 @@ const getTimelineStep = (status: string): number => {
 const USD_TO_AED = 3.67;
 
 export default function OrderDetails() {
+  const { formatLocal } = useCurrency();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user, isLoading: authLoading } = useAuth();
@@ -105,7 +107,7 @@ export default function OrderDetails() {
       <Layout>
         <div className="container py-16 text-center">
           <Package className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
-          <h1 className="text-2xl font-display font-bold mb-2">Order Not Found</h1>
+          <h1 className="text-2xl font-display font-semibold mb-2">Order Not Found</h1>
           <Button onClick={() => navigate("/dashboard")}>Back to Dashboard</Button>
         </div>
       </Layout>
@@ -127,7 +129,7 @@ export default function OrderDetails() {
         {/* العنوان */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
           <div>
-            <h1 className="text-2xl font-display font-bold">Order #{order.id.slice(0, 8).toUpperCase()}</h1>
+            <h1 className="text-2xl font-display font-semibold">Order #{order.id.slice(0, 8).toUpperCase()}</h1>
             <p className="text-sm text-muted-foreground mt-1">
               Placed on {format(new Date(order.created_at), "MMMM d, yyyy")}
             </p>
@@ -329,10 +331,10 @@ export default function OrderDetails() {
               <div className="p-4 rounded-xl bg-primary/5 border border-primary/20 flex items-center justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground">Total Amount</p>
-                  <p className="text-3xl font-bold text-primary">{fmt(order.total_amount)}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {Math.round(Number(order.total_amount) * settings.marketRate).toLocaleString()} IQD
-                  </p>
+                  <p className="text-3xl font-semibold text-primary">{fmt(order.total_amount)}</p>
+                  {formatLocal(order.total_amount) && (
+                    <p className="text-sm text-muted-foreground">{formatLocal(order.total_amount)}</p>
+                  )}
                 </div>
                 <div className={`px-3 py-1.5 rounded-full text-sm font-medium ${
                   order.is_paid ? "bg-success/10 text-success" : "bg-warning/10 text-warning"
@@ -358,17 +360,12 @@ export default function OrderDetails() {
                       <span>{value}</span>
                     </div>
                   ))}
-                  {/* Customs in IQD */}
-                  {(() => {
-                    const totalUSD = Number(order.total_amount) || 0;
-                    const customsIQD = Math.round(totalUSD * (settings.marketRate - settings.officialRate));
-                    return (
-                      <div className="flex justify-between text-sm font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400 px-2 py-1.5 rounded-lg -mx-1">
-                        <span>🏛️ Customs (IQD)</span>
-                        <span>{customsIQD.toLocaleString()} IQD</span>
-                      </div>
-                    );
-                  })()}
+                  {Number(order.customs) > 0 && (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">🏛️ Customs and taxes</span>
+                      <span>{fmt(order.customs)}</span>
+                    </div>
+                  )}
                   {order.discount && Number(order.discount) > 0 && (
                     <div className="flex justify-between text-sm text-success">
                       <span>Discount</span>
@@ -383,14 +380,14 @@ export default function OrderDetails() {
                 <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border">
                   <div className="p-3 bg-success/5 rounded-xl text-center">
                     <p className="text-xs text-muted-foreground">Deposit Paid</p>
-                    <p className="font-bold text-success">${Number(o.deposit_paid).toFixed(2)}</p>
+                    <p className="font-semibold text-success">${Number(o.deposit_paid).toFixed(2)}</p>
                   </div>
                   <div className="p-3 bg-warning/5 rounded-xl text-center">
                     <p className="text-xs text-muted-foreground">Remaining on Delivery</p>
-                    <p className="font-bold text-warning">${Number(o.remaining_amount).toFixed(2)}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {Math.round(Number(o.remaining_amount) * settings.marketRate).toLocaleString()} IQD
-                    </p>
+                    <p className="font-semibold text-warning">${Number(o.remaining_amount).toFixed(2)}</p>
+                    {formatLocal(o.remaining_amount) && (
+                      <p className="text-xs text-muted-foreground">{formatLocal(o.remaining_amount)}</p>
+                    )}
                   </div>
                 </div>
               )}
