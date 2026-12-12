@@ -246,7 +246,7 @@ async function otherStores(title: string, skipAsin: string | null, dl: number): 
       return { box: { weight: Number(known.weight), dims: [Number(known.length_in), Number(known.width_in), Number(known.height_in)] }, asin, via: "warehouse" };
     }
     const e = await easyparserPackage(asin, dl);
-    if (e) return { box: e, asin, via: "amazon" };
+    if (e) return { box: e, asin, via: "amazon_logistics" };
     const a = await amazonPackage(asin, dl);
     if (a && a.box.weight && a.box.dims) return { box: a.box, asin, via: "amazon" };
   }
@@ -320,7 +320,9 @@ async function priceFromSearch(title: string, url: string, dl: number) {
 }
 
 function matchCategory(title: string, cats: Category[]) {
-  const t = ` ${title.toLowerCase().replace(/[^a-z0-9'\- ]/g, " ")} `;
+  // "Monitor for MacBook", "Case compatible with iPhone": the product is what comes before "for"
+  const head = title.toLowerCase().split(/\s(?:for|compatible with|fits|designed for)\s/)[0];
+  const t = ` ${head.replace(/[^a-z0-9'\- ]/g, " ")} `;
   let best: Category | null = null, len = 0;
   for (const c of cats) for (const k of c.keywords ?? []) {
     if (t.includes(` ${k} `) && k.length > len) { best = c; len = k.length; }
@@ -399,7 +401,7 @@ Deno.serve(async (req) => {
 
   let title: string | null = null, price: number | null = null, image: string | null = null;
   let box: Box = { weight: null, dims: null };
-  let source = "", category: string | null = null, fromCache = false, priceSource = "", priceCached = false;
+  let source = "", category: string | null = null, fromCache = false, priceSource = "", priceCached = false, logistics = false;
   const done = () => box.weight !== null && box.dims !== null;
 
   // 1. measured at our warehouse
@@ -436,7 +438,7 @@ Deno.serve(async (req) => {
   // 3. Amazon link: Amazon's package figures through Easyparser, then the product page
   if (!done() && asin) {
     const e = await easyparserPackage(asin, dl);
-    if (e) { box = e; source = "store"; }
+    if (e) { box = e; source = "store"; logistics = true; }
   }
   if (asin && (!done() || price === null || !title)) {
     const a = await amazonPackage(asin, dl);
@@ -462,7 +464,7 @@ Deno.serve(async (req) => {
   // 4. the same product on other stores
   if (!done() && title) {
     const o = await otherStores(title, asin, dl);
-    if (o) { box = o.box; source = o.via === "warehouse" ? "confirmed" : "other_store"; }
+    if (o) { box = o.box; source = o.via === "warehouse" ? "confirmed" : "other_store"; logistics = o.via === "amazon_logistics"; }
   }
 
   // 5-6. our category boxes, picked by keyword, else by the model
@@ -501,7 +503,8 @@ Deno.serve(async (req) => {
     const w = box.weight!, vol = box.dims![0] * box.dims![1] * box.dims![2];
     const density = w / vol; // pounds per cubic inch: a pillow ~0.0005, a dumbbell ~0.08
     if (density < 0.0003 || density > 0.1) suspect = true;
-    if (typical && typical.category_name !== "other") {
+    // Amazon's own logistics figures (Easyparser) are trusted against the category; page and search figures are not
+    if (!logistics && typical && typical.category_name !== "other") {
       const ratio = w / Number(typical.default_weight_lbs);
       if (ratio > 3 || ratio < 0.2) suspect = true;
     }
