@@ -6,8 +6,8 @@
 (() => {
   const AR = document.documentElement.lang === 'ar';
   const T = AR
-    ? { calc: 'نحسب السعر الواصل…', steps: ['نقرأ صفحة المنتج في المتجر…', 'نبحث عن الوزن والأبعاد…', 'نبحث عن المنتج نفسه في متاجر أخرى…', 'نحسب الشحن والجمارك…', 'لحظات ونعرض السعر…'], src: { confirmed: 'وزن مقاس في مستودعنا', store: 'الوزن من صفحة المتجر', other_store: 'الوزن من متجر آخر يبيع المنتج نفسه', category: 'تقدير حسب فئة المنتج', ai: 'تقدير حسب نوع المنتج', cache: 'وزن محفوظ لهذا الرابط' }, done: 'هذا السعر الواصل لرابطك بالدولار الأمريكي.', doneMax: 'هذا هو الحد الأعلى للسعر الواصل. نزن الطرد في مستودعنا، وإن كان أخف نعيد لك الفرق.', upTo: 'لا يتجاوز', expected: 'المتوقع', review: 'يحتاج هذا الرابط مراجعة من فريقنا. أرسله عبر واتساب ونرد عليك بالسعر.', busy: 'طلبات كثيرة في وقت قصير. حاول بعد دقائق.', lb: 'رطل', est: 'تقدير' }
-    : { calc: 'Calculating the landed price…', steps: ['Reading the product page…', 'Looking for the weight and size…', 'Checking other stores for the same product…', 'Working out freight and customs…', 'Almost there…'], src: { confirmed: 'Weighed at our warehouse', store: 'Weight from the store page', other_store: 'Weight from another store selling the same product', category: 'Estimate by product category', ai: 'Estimate by product type', cache: 'Saved weight for this link' }, done: 'This is the landed price for your link, in US dollars.', doneMax: 'This is the most you pay. We weigh the parcel at our warehouse and refund the difference if it is lighter.', upTo: 'Up to', expected: 'expected', review: 'This link needs a check by our team. Send it on WhatsApp and we reply with the price.', busy: 'Too many requests in a short time. Try again in a few minutes.', lb: 'lb', est: 'estimate' };
+    ? { calc: 'نحسب السعر الواصل…', steps: ['نقرأ صفحة المنتج في المتجر…', 'نبحث عن الوزن والأبعاد…', 'نبحث عن المنتج نفسه في متاجر أخرى…', 'نحسب الشحن والجمارك…', 'لحظات ونعرض السعر…'], src: { confirmed: 'وزن مقاس في مستودعنا', store: 'الوزن من صفحة المتجر', other_store: 'الوزن من متجر آخر يبيع المنتج نفسه', category: 'تقدير حسب فئة المنتج', ai: 'تقدير حسب نوع المنتج', cache: 'وزن محفوظ لهذا الرابط', suspect: 'تقدير: بيانات المتجر غير مؤكدة' }, done: 'هذا السعر الواصل لرابطك بالدولار الأمريكي.', doneMax: 'نزن الطرد في مستودعنا الأمريكي قبل الشحن: إن كان أخف نعيد لك الفرق، وإن تجاوز هذا الحد نخبرك أولًا، ولك أن تدفع الفرق أو تسترد مالك.', doneEstimate: 'سعر تقديري يُعدَّل حسب الوزن الفعلي في مستودعنا، لأن هذا النوع من المنتجات لا يُرجع عادة.', upTo: 'متوقع حتى', expected: 'المتوقع', review: 'يحتاج هذا الرابط مراجعة من فريقنا. أرسله عبر واتساب ونرد عليك بالسعر.', busy: 'طلبات كثيرة في وقت قصير. حاول بعد دقائق.', lb: 'رطل', est: 'تقدير' }
+    : { calc: 'Calculating the landed price…', steps: ['Reading the product page…', 'Looking for the weight and size…', 'Checking other stores for the same product…', 'Working out freight and customs…', 'Almost there…'], src: { confirmed: 'Weighed at our warehouse', store: 'Weight from the store page', other_store: 'Weight from another store selling the same product', category: 'Estimate by product category', ai: 'Estimate by product type', cache: 'Saved weight for this link', suspect: 'Estimate: store figures look doubtful' }, done: 'This is the landed price for your link, in US dollars.', doneMax: 'We weigh the parcel at our US warehouse before it flies: if it is lighter we refund the difference; if it goes over this figure we tell you first, and you choose to pay the difference or get your money back.', doneEstimate: 'An estimate, adjusted to the actual weight at our warehouse, because items like this usually cannot be returned.', upTo: 'Expected up to', expected: 'expected', review: 'This link needs a check by our team. Send it on WhatsApp and we reply with the price.', busy: 'Too many requests in a short time. Try again in a few minutes.', lb: 'lb', est: 'estimate' };
   const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const iqd = n => Number(n).toLocaleString('en-US') + (AR ? ' د.ع' : ' IQD');
   const valid = v => /^https?:\/\/\S+\.\S+/i.test(v);
@@ -38,7 +38,7 @@
     };
     if (q.title) set('title', q.title);
     const badge = card.querySelector('[data-q-badge]');
-    if (badge && T.src[q.weight.source]) badge.textContent = T.src[q.weight.source];
+    if (badge) badge.textContent = q.weight.suspect ? T.src.suspect : (T.src[q.weight.source] || badge.textContent);
     const logo = card.querySelector('[data-q="logo"]');
     if (logo) logo.hidden = true;
     set('weight', `${q.weight.actual_lb} ${T.lb}`);
@@ -47,7 +47,9 @@
     set('shipping', money(q.lines.shipping_usd));
     set('customs', money(q.lines.customs_usd));
     set('fee', money(q.lines.fee_usd));
-    const capped = q.max_total_usd && q.max_total_usd > q.total_usd;
+    // a ceiling only where a return is possible; otherwise an honest estimate
+    const capped = q.returnable !== false && q.max_total_usd && q.max_total_usd > q.total_usd;
+    card.dataset.estimate = q.returnable === false && q.weight.estimated ? 'true' : 'false';
     set('total', capped
       ? `${T.upTo} ${money(q.max_total_usd)} · ${iqd(q.max_total_iqd)}`
       : `${money(q.total_usd)} · ${iqd(q.total_iqd)}`);
@@ -115,9 +117,9 @@
       if (card) fill(card, q);
       status.textContent = card && card.dataset.capped === 'true'
         ? `${T.doneMax} ${T.expected}: ${money(q.total_usd)}.`
-        : T.done;
+        : card && card.dataset.estimate === 'true' ? T.doneEstimate : T.done;
       const msg = form.dataset.orderMessage.replace('{url}', value).replace('{qty}', '1')
-        .replace('{total}', q.max_total_usd > q.total_usd ? `${T.upTo} ${money(q.max_total_usd)}` : money(q.total_usd)).replace('{id}', q.quote_id || '');
+        .replace('{total}', q.returnable !== false && q.max_total_usd > q.total_usd ? `${T.upTo} ${money(q.max_total_usd)}` : money(q.total_usd)).replace('{id}', q.quote_id || '');
       offerWhatsApp(order, msg);
     } catch {
       status.textContent = T.review;

@@ -36,6 +36,10 @@ const errText = async (res: Response | null) => res ? `${res.status}${res.ok ? "
 const OPENAI = Deno.env.get("OPENAI_API_KEY") ?? "";
 const db = createClient(SUPABASE_URL, SERVICE_KEY);
 const RATE_LIMIT = 10, RATE_WINDOW_MIN = 10, CACHE_DAYS = 30, PRICE_HOURS = 36;
+// Usually not returnable once bought: hygiene and fragrance items, and most eBay listings
+const NON_RETURNABLE_CATEGORIES = new Set(["perfume", "beauty", "underwear"]);
+const NON_RETURNABLE_STORE = /(^|\.)ebay\./;
+
 const DEFAULTS: Record<string, number> = {
   shipping_rate_per_lb: 10, min_shipping: 8, customs_rate: 10, service_fee: 2,
   volumetric_divisor: 139, quote_rounding_step_lb: 0, quote_safety_margin: 0.15, market_rate: 1500,
@@ -463,11 +467,11 @@ Deno.serve(async (req) => {
 
   // 5-6. our category boxes, picked by keyword, else by the model
   if (!done() && title) {
-    const list = (cats ?? []) as Category[];
-    let c = matchCategory(title, list);
+    const catList = (cats ?? []) as Category[];
+    let c = matchCategory(title, catList);
     let how = "category";
-    if (!c) { c = await aiCategory(title, list, dl); how = "ai"; }
-    c ??= list.find((x) => x.category_name === "other") ?? null;
+    if (!c) { c = await aiCategory(title, catList, dl); how = "ai"; }
+    c ??= catList.find((x) => x.category_name === "other") ?? null;
     if (c) {
       box = { weight: box.weight ?? Number(c.default_weight_lbs), dims: box.dims ?? [Number(c.default_length), Number(c.default_width), Number(c.default_height)] };
       source = how; category = c.category_name;
@@ -488,6 +492,23 @@ Deno.serve(async (req) => {
       { onConflict: "url" });
   }
 
+  // ---- plausibility of store figures (no AI): against the product's category and the box's density
+  const list = (cats ?? []) as Category[];
+  const typical = title ? matchCategory(title, list) : null;
+  category ??= typical?.category_name ?? null;
+  let suspect = false;
+  if (done() && (source === "store" || source === "other_store")) {
+    const w = box.weight!, vol = box.dims![0] * box.dims![1] * box.dims![2];
+    const density = w / vol; // pounds per cubic inch: a pillow ~0.0005, a dumbbell ~0.08
+    if (density < 0.0003 || density > 0.1) suspect = true;
+    if (typical && typical.category_name !== "other") {
+      const ratio = w / Number(typical.default_weight_lbs);
+      if (ratio > 3 || ratio < 0.2) suspect = true;
+    }
+    if (suspect) console.log(`suspect figures for ${key}: ${w} lb, ${box.dims!.join("x")} in, category ${typical?.category_name ?? "-"}`);
+  }
+  const returnable = !(category && NON_RETURNABLE_CATEGORIES.has(category)) && !NON_RETURNABLE_STORE.test(new URL(url).hostname);
+
   // ---- price
   const needsReview = price === null || !done();
   let out: Record<string, unknown> = { title, image, quantity, needs_review: needsReview, price_source: priceSource || null };
@@ -502,15 +523,18 @@ Deno.serve(async (req) => {
     let chargeable = Math.max(box.weight!, volumetric) * quantity;
     if (s.quote_rounding_step_lb > 0) chargeable = Math.ceil(chargeable / s.quote_rounding_step_lb - 1e-9) * s.quote_rounding_step_lb;
     const confirmed = source === "confirmed";
-    const margin = confirmed ? 0 : s.quote_safety_margin;
+    const margin = confirmed ? 0 : s.quote_safety_margin * (suspect ? 2 : 1);
     const expected = priceFor(chargeable);
     const ceiling = priceFor(chargeable * (1 + margin));
     out = {
       ...out,
       weight: {
         actual_lb: r2(box.weight! * quantity), volumetric_lb: r2(volumetric * quantity), chargeable_lb: r2(chargeable),
-        dims_in: box.dims!.map(r2), source, category, estimated: !confirmed, margin,
+        dims_in: box.dims!.map(r2), source, category, estimated: !confirmed || suspect, suspect, margin,
       },
+      // policy: lighter -> refund the difference; heavier than the ceiling -> the customer chooses to pay the
+      // difference or get a refund, decided at the US warehouse before the flight. Not offered for non-returnables.
+      returnable,
       lines: { product_usd: r2(expected.item), shipping_usd: r2(expected.shipping), customs_usd: r2(expected.customs), fee_usd: r2(s.service_fee) },
       total_usd: r2(expected.total),
       max_total_usd: r2(ceiling.total),
