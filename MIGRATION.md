@@ -14,7 +14,7 @@ Target: GitHub (this repo) → Cloudflare Pages (the app) + Supabase project `bm
 1. **Database:** apply every file in `supabase/migrations/` in order to `bmyrmlsqlxdmpiznjqbb`
    (`supabase link --project-ref bmyrmlsqlxdmpiznjqbb && supabase db push`).
 2. **Secrets** (Dashboard > Edge Functions > Secrets, typed by the owner):
-   `SCRAPEDO_TOKEN` (or `SCRAPINGDOG_API_KEY`), `TRACK17_API_KEY`, `OPENAI_API_KEY`, `RATE_SALT`.
+   `SCRAPEDO_TOKEN` (or `SCRAPINGDOG_API_KEY`), `EASYPARSER_API_KEY` (Amazon package size), `TRACK17_API_KEY`, `OPENAI_API_KEY`, `RATE_SALT`.
 3. **Functions:** `supabase functions deploy` (auto-ship, extract-product-weight, fetch-metadata,
    identify-product-image, quote, track-shipment).
 4. **Auth:** Dashboard > Authentication > URL configuration: site URL and redirect URLs of the new domain.

@@ -30,6 +30,8 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const SCRAPEDO = Deno.env.get("SCRAPEDO_TOKEN") ?? "";
 const SCRAPINGDOG = Deno.env.get("SCRAPINGDOG_API_KEY") ?? "";
 const HAS_PROVIDER = !!(SCRAPEDO || SCRAPINGDOG);
+// Easyparser: Amazon package dimensions and shipping weight by ASIN (Amazon's own logistics figures)
+const EASYPARSER = Deno.env.get("EASYPARSER_API_KEY") ?? "";
 const errText = async (res: Response | null) => res ? `${res.status}${res.ok ? "" : " " + (await res.clone().text()).slice(0, 200)}` : "no response";
 const OPENAI = Deno.env.get("OPENAI_API_KEY") ?? "";
 const db = createClient(SUPABASE_URL, SERVICE_KEY);
@@ -166,6 +168,53 @@ async function amazonPackage(asin: string, dl: number) {
   };
 }
 
+// Amazon package box from Easyparser's PACKAGE_DIMENSION operation. The result's exact shape is read defensively:
+// strings like "13.5 x 9.2 x 5 inches; 2.1 Pounds", or objects {length,width,height,unit} and {value,unit}.
+async function easyparserPackage(asin: string, dl: number): Promise<Box | null> {
+  if (!EASYPARSER || left(dl) < 3000) return null;
+  const endpoint = `https://realtime.easyparser.com/v1/request?api_key=${EASYPARSER}&platform=AMZ&operation=PACKAGE_DIMENSION&domain=.com&asin=${asin}`;
+  const res = await fetch(endpoint, { signal: within(dl, 15000) }).catch(() => null);
+  console.log(`easyparser ${asin}: ${await errText(res)}`);
+  if (!res || !res.ok) return null;
+  const j = await res.json().catch(() => null);
+  const r = j?.result ?? j;
+  if (!r || typeof r !== "object") return null;
+  console.log(`easyparser ${asin} result: ${JSON.stringify(r).slice(0, 400)}`);
+  let dims: [number, number, number] | null = null, weight: number | null = null;
+  const unitK = (u: unknown) => { const x = String(u ?? "in").toLowerCase(); return x.startsWith("mm") || x.startsWith("milli") ? 25.4 : x.startsWith("c") ? 2.54 : 1; };
+  const visit = (o: unknown, path: string, depth = 0) => {
+    if (!o || depth > 5) return;
+    if (typeof o === "string") {
+      const pkg = /package|shipping|logistic/.test(path);
+      const b = parseBox(o);
+      if (b.dims && (pkg || !dims)) dims = b.dims;
+      // "13.5 x 9.2 x 5 inches; 2.1 Pounds" carries the weight beside the size
+      if (b.weight && (/weight/.test(path) || b.dims) && (pkg || weight === null)) weight = b.weight;
+      return;
+    }
+    if (typeof o !== "object") return;
+    const x = o as Record<string, unknown>;
+    if (num(x.length) && num(x.width) && num(x.height)) {
+      const k = unitK(x.unit ?? x.units ?? x.dimension_unit);
+      const d: [number, number, number] = [num(x.length)! / k, num(x.width)! / k, num(x.height)! / k];
+      if (/package|shipping/.test(path) || !dims) dims = d;
+    }
+    if (/weight/.test(path) && num(x.value) && x.unit) {
+      const w = toLb(num(x.value)!, String(x.unit));
+      if (/package|shipping/.test(path) || weight === null) weight = w;
+    }
+    for (const [k, v] of Object.entries(x)) {
+      if (typeof v === "number" && /weight/.test(k)) {
+        const unit = String(x[`${k}_unit`] ?? x.weight_unit ?? x.unit ?? "lb");
+        if (/package|shipping/.test(path + k) || weight === null) weight = toLb(v, unit);
+      } else visit(v, `${path}.${k.toLowerCase()}`, depth + 1);
+    }
+  };
+  visit(r, "result");
+  const sane = weight !== null && weight > 0.02 && weight < 150 && dims !== null && (dims as number[]).every((n) => n > 0.2 && n < 80);
+  return sane ? { weight, dims } : null;
+}
+
 async function google(query: string, dl: number) {
   if (!HAS_PROVIDER || left(dl) < 3000) return [];
   const endpoint = SCRAPEDO
@@ -192,6 +241,8 @@ async function otherStores(title: string, skipAsin: string | null, dl: number): 
     if (known?.weight && known.length_in) {
       return { box: { weight: Number(known.weight), dims: [Number(known.length_in), Number(known.width_in), Number(known.height_in)] }, asin, via: "warehouse" };
     }
+    const e = await easyparserPackage(asin, dl);
+    if (e) return { box: e, asin, via: "amazon" };
     const a = await amazonPackage(asin, dl);
     if (a && a.box.weight && a.box.dims) return { box: a.box, asin, via: "amazon" };
   }
@@ -378,13 +429,17 @@ Deno.serve(async (req) => {
     }
   }
 
-  // 3. Amazon link: its own package data
+  // 3. Amazon link: Amazon's package figures through Easyparser, then the product page
   if (!done() && asin) {
+    const e = await easyparserPackage(asin, dl);
+    if (e) { box = e; source = "store"; }
+  }
+  if (asin && (!done() || price === null || !title)) {
     const a = await amazonPackage(asin, dl);
     if (a) {
       title ??= a.title; image ??= a.image;
       if (price === null && a.price) { price = a.price; priceSource = "store"; }
-      if (a.box.weight && a.box.dims) { box = a.box; source = "store"; }
+      if (!done() && a.box.weight && a.box.dims) { box = a.box; source = "store"; }
     }
   }
 
