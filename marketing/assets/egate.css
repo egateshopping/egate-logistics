@@ -139,3 +139,27 @@ html[dir="rtl"] .link::after { content: "\2190"; }
 .quote.is-live { animation: q-in 320ms var(--e-ease); }
 @keyframes q-in { from { opacity: .6; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .quote.is-live { animation: none; } }
+
+/* waiting for the quote: a thin bar that fills with transform only */
+.q-progress { position: relative; height: 4px; border-radius: 999px; overflow: hidden;
+  background: color-mix(in srgb, var(--accent, #1A2DD6) 14%, transparent); margin-top: .25rem; }
+.q-progress[hidden] { display: none; }
+.q-progress__fill { position: absolute; inset: 0; background: var(--accent, #1A2DD6); border-radius: inherit;
+  transform: scaleX(0); transform-origin: left center; transition: transform 250ms linear; }
+[dir="rtl"] .q-progress__fill { transform-origin: right center; }
+.q-progress.is-done .q-progress__fill { transition: transform 300ms var(--e-ease); }
+.q-progress__fill::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent);
+  transform: translateX(-100%); animation: q-sheen 1.2s linear infinite; }
+[dir="rtl"] .q-progress__fill::after { animation-direction: reverse; }
+@keyframes q-sheen { to { transform: translateX(100%); } }
+.link-form[aria-busy="true"] .link-form__status { color: var(--muted, #5b6478); }
+
+/* the card's placeholder bars breathe while the price is on its way */
+.quote.is-loading i { animation: q-wait 1.1s ease-in-out infinite alternate; }
+@keyframes q-wait { from { opacity: .45; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .q-progress__fill { transition: none; }
+  .q-progress__fill::after, .quote.is-loading i { animation: none; }
+}

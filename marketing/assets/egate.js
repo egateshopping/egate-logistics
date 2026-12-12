@@ -6,8 +6,8 @@
 (() => {
   const AR = document.documentElement.lang === 'ar';
   const T = AR
-    ? { calc: 'نحسب السعر الواصل…', src: { confirmed: 'وزن مقاس في مستودعنا', store: 'الوزن من صفحة المتجر', other_store: 'الوزن من متجر آخر يبيع المنتج نفسه', category: 'تقدير حسب فئة المنتج', ai: 'تقدير حسب نوع المنتج', cache: 'وزن محفوظ لهذا الرابط' }, done: 'هذا السعر الواصل لرابطك بالدولار الأمريكي.', doneMax: 'هذا هو الحد الأعلى للسعر الواصل. نزن الطرد في مستودعنا، وإن كان أخف نعيد لك الفرق.', upTo: 'لا يتجاوز', expected: 'المتوقع', review: 'يحتاج هذا الرابط مراجعة من فريقنا. أرسله عبر واتساب ونرد عليك بالسعر.', busy: 'طلبات كثيرة في وقت قصير. حاول بعد دقائق.', lb: 'رطل', est: 'تقدير' }
-    : { calc: 'Calculating the landed price…', src: { confirmed: 'Weighed at our warehouse', store: 'Weight from the store page', other_store: 'Weight from another store selling the same product', category: 'Estimate by product category', ai: 'Estimate by product type', cache: 'Saved weight for this link' }, done: 'This is the landed price for your link, in US dollars.', doneMax: 'This is the most you pay. We weigh the parcel at our warehouse and refund the difference if it is lighter.', upTo: 'Up to', expected: 'expected', review: 'This link needs a check by our team. Send it on WhatsApp and we reply with the price.', busy: 'Too many requests in a short time. Try again in a few minutes.', lb: 'lb', est: 'estimate' };
+    ? { calc: 'نحسب السعر الواصل…', steps: ['نقرأ صفحة المنتج في المتجر…', 'نبحث عن الوزن والأبعاد…', 'نبحث عن المنتج نفسه في متاجر أخرى…', 'نحسب الشحن والجمارك…', 'لحظات ونعرض السعر…'], src: { confirmed: 'وزن مقاس في مستودعنا', store: 'الوزن من صفحة المتجر', other_store: 'الوزن من متجر آخر يبيع المنتج نفسه', category: 'تقدير حسب فئة المنتج', ai: 'تقدير حسب نوع المنتج', cache: 'وزن محفوظ لهذا الرابط' }, done: 'هذا السعر الواصل لرابطك بالدولار الأمريكي.', doneMax: 'هذا هو الحد الأعلى للسعر الواصل. نزن الطرد في مستودعنا، وإن كان أخف نعيد لك الفرق.', upTo: 'لا يتجاوز', expected: 'المتوقع', review: 'يحتاج هذا الرابط مراجعة من فريقنا. أرسله عبر واتساب ونرد عليك بالسعر.', busy: 'طلبات كثيرة في وقت قصير. حاول بعد دقائق.', lb: 'رطل', est: 'تقدير' }
+    : { calc: 'Calculating the landed price…', steps: ['Reading the product page…', 'Looking for the weight and size…', 'Checking other stores for the same product…', 'Working out freight and customs…', 'Almost there…'], src: { confirmed: 'Weighed at our warehouse', store: 'Weight from the store page', other_store: 'Weight from another store selling the same product', category: 'Estimate by product category', ai: 'Estimate by product type', cache: 'Saved weight for this link' }, done: 'This is the landed price for your link, in US dollars.', doneMax: 'This is the most you pay. We weigh the parcel at our warehouse and refund the difference if it is lighter.', upTo: 'Up to', expected: 'expected', review: 'This link needs a check by our team. Send it on WhatsApp and we reply with the price.', busy: 'Too many requests in a short time. Try again in a few minutes.', lb: 'lb', est: 'estimate' };
   const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const iqd = n => Number(n).toLocaleString('en-US') + (AR ? ' د.ع' : ' IQD');
   const valid = v => /^https?:\/\/\S+\.\S+/i.test(v);
@@ -57,14 +57,45 @@
     card.removeAttribute('aria-label');
   }
 
+  // A bar that creeps toward 90% while we wait and fills when the answer arrives.
+  // The step lines name what the server does, in the order it does it.
+  function startProgress(form, status) {
+    const bar = form.querySelector('[data-q-progress]');
+    const fill = bar && bar.querySelector('.q-progress__fill');
+    let p = 0, step = 0, ticks = 0;
+    const set = v => {
+      p = v;
+      if (fill) fill.style.transform = `scaleX(${v})`;
+      if (bar) bar.setAttribute('aria-valuenow', String(Math.round(v * 100)));
+    };
+    if (bar) { bar.hidden = false; bar.classList.remove('is-done'); }
+    set(0.04);
+    status.textContent = T.steps[0];
+    const timer = setInterval(() => {
+      ticks += 1;
+      set(p + (0.9 - p) * 0.06);
+      if (ticks % 12 === 0 && step < T.steps.length - 1) { step += 1; status.textContent = T.steps[step]; }
+    }, 250);
+    return () => {
+      clearInterval(timer);
+      set(1);
+      if (bar) {
+        bar.classList.add('is-done');
+        setTimeout(() => { bar.hidden = true; set(0); }, 450);
+      }
+    };
+  }
+
   async function quote(form, value) {
     const status = form.querySelector('[data-q-status]');
     const order = form.querySelector('[data-q-order]');
     const card = document.querySelector('[data-quote]');
     const button = form.querySelector('button[type="submit"]');
-    status.textContent = T.calc;
     order.hidden = true;
     button.disabled = true;
+    form.setAttribute('aria-busy', 'true');
+    if (card) card.classList.add('is-loading');
+    const stop = startProgress(form, status);
     try {
       const res = await fetch(form.dataset.quoteEndpoint, {
         method: 'POST',
@@ -85,6 +116,9 @@
       status.textContent = T.review;
       offerWhatsApp(order, form.dataset.message.replace('{url}', value));
     } finally {
+      stop();
+      if (card) card.classList.remove('is-loading');
+      form.removeAttribute('aria-busy');
       button.disabled = false;
     }
   }
