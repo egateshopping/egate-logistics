@@ -326,7 +326,8 @@ Deno.serve(async (req) => {
     if (c?.price_usd && c.price_at && Date.now() - new Date(c.price_at).getTime() < PRICE_HOURS * 3_600_000) {
       price ??= num(c.price_usd); priceSource = c.price_source ?? "cache"; priceCached = true;
     }
-    if (!done() && c && Date.now() - new Date(c.updated_at).getTime() < CACHE_DAYS * 86_400_000 && c.weight_lbs && c.length_in) {
+    if (!done() && c && (c.source === "store" || c.source === "other_store") &&
+        Date.now() - new Date(c.updated_at).getTime() < CACHE_DAYS * 86_400_000 && c.weight_lbs && c.length_in) {
       box = { weight: Number(c.weight_lbs), dims: [Number(c.length_in), Number(c.width_in), Number(c.height_in)] };
       source = c.source ?? "cache"; fromCache = true; category = c.category ?? null; title ??= c.product_name ?? null; image ??= c.image_url ?? null;
     }
@@ -382,7 +383,8 @@ Deno.serve(async (req) => {
     }
   }
 
-  if (done() && source !== "confirmed" && !fromCache) {
+  // only real readings are cached; category and AI estimates are cheap to redo and should not block a better reading later
+  if (done() && (source === "store" || source === "other_store") && !fromCache) {
     await db.from("product_cache").upsert({
       url, url_key: key, product_name: title, category, source, image_url: image,
       weight_lbs: box.weight, length_in: box.dims![0], width_in: box.dims![1], height_in: box.dims![2],
