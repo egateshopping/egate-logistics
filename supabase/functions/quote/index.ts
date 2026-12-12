@@ -115,15 +115,27 @@ async function amazonPackage(asin: string) {
   const p = await res.json().catch(() => null);
   if (!p) return null;
   const rows: [string, string][] = [];
-  const collect = (o: unknown) => {
-    if (!o || typeof o !== "object") return;
-    for (const [k, v] of Object.entries(o as Record<string, unknown>)) {
-      if (typeof v === "string") rows.push([k.toLowerCase(), v]);
-      else if (v && typeof v === "object") collect(v);
+  // tables come as {"Item Weight": "1.1 Pounds"} or as [{name: "Item Weight", value: "1.1 Pounds"}]
+  const collect = (o: unknown, depth = 0) => {
+    if (!o || typeof o !== "object" || depth > 4) return;
+    if (Array.isArray(o)) { for (const x of o) collect(x, depth + 1); return; }
+    const r = o as Record<string, unknown>;
+    const label = r.name ?? r.key ?? r.label ?? r.title;
+    const value = r.value ?? r.val ?? r.text;
+    if (typeof label === "string" && (typeof value === "string" || typeof value === "number")) {
+      rows.push([label.toLowerCase(), String(value)]);
+      return;
+    }
+    for (const [k, v] of Object.entries(r)) {
+      if (typeof v === "string" || typeof v === "number") rows.push([k.toLowerCase().replace(/_/g, " "), String(v)]);
+      else if (v && typeof v === "object") collect(v, depth + 1);
     }
   };
-  collect(p.product_information ?? {}); collect(p.product_details ?? {}); collect(p.technical_details ?? {});
-  collect(p.specifications ?? {}); collect(p.additional_details ?? {});
+  console.log(`amazon ${asin} keys: ${Object.keys(p).join(",").slice(0, 300)}`);
+  for (const k of ["product_information", "product_details", "technical_details", "specifications", "additional_details",
+                   "details", "product_overview", "item_details", "attributes", "dimensions", "weight", "item_weight"]) {
+    if (p[k] !== undefined) collect(typeof p[k] === "object" ? p[k] : { [k]: p[k] });
+  }
   const pick = (re: RegExp) => rows.filter(([k]) => re.test(k)).map(([, v]) => v).join(" ; ");
   console.log(`amazon ${asin} size rows: ${rows.filter(([k]) => /dimension|weight|size/.test(k)).map(([k, v]) => `${k}=${v}`).join(" | ").slice(0, 400) || "none"}`);
   const pkg = parseBox(pick(/package dimensions|package weight|shipping weight/));
@@ -155,12 +167,12 @@ async function google(query: string) {
 }
 
 // The same product elsewhere: Amazon's package data first, then numbers in search snippets
-async function otherStores(title: string): Promise<{ box: Box; asin: string | null; via: string } | null> {
+async function otherStores(title: string, skipAsin: string | null = null): Promise<{ box: Box; asin: string | null; via: string } | null> {
   const clean = title.replace(/\s*[|–-]\s*(nike|adidas|macy'?s|walmart|target|ebay|amazon)[^|]*$/i, "").slice(0, 120);
   const results = await google(`${clean} site:amazon.com`);
   for (const r of results.slice(0, 3)) {
     const asin = r.link?.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})/i)?.[1]?.toUpperCase();
-    if (!asin) continue;
+    if (!asin || asin === skipAsin) continue;
     const { data: known } = await db.from("product_memory").select("weight, length_in, width_in, height_in").eq("asin", asin).maybeSingle();
     if (known?.weight && known.length_in) {
       return { box: { weight: Number(known.weight), dims: [Number(known.length_in), Number(known.width_in), Number(known.height_in)] }, asin, via: "warehouse" };
@@ -373,7 +385,7 @@ Deno.serve(async (req) => {
 
   // 4. the same product on other stores
   if (!done() && title) {
-    const o = await otherStores(title);
+    const o = await otherStores(title, asin);
     if (o) { box = o.box; source = o.via === "warehouse" ? "confirmed" : "other_store"; }
   }
 
