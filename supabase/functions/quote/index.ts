@@ -35,7 +35,7 @@ const EASYPARSER = Deno.env.get("EASYPARSER_API_KEY") ?? "";
 const errText = async (res: Response | null) => res ? `${res.status}${res.ok ? "" : " " + (await res.clone().text()).slice(0, 200)}` : "no response";
 const OPENAI = Deno.env.get("OPENAI_API_KEY") ?? "";
 const db = createClient(SUPABASE_URL, SERVICE_KEY);
-const RATE_LIMIT = 10, RATE_WINDOW_MIN = 10, CACHE_DAYS = 30, PRICE_HOURS = 36;
+const RATE_LIMIT = 10, RATE_WINDOW_MIN = 10, CACHE_DAYS = 30, ESTIMATE_DAYS = 7, PRICE_HOURS = 36;
 // Usually not returnable once bought: hygiene and fragrance items, and most eBay listings
 const NON_RETURNABLE_CATEGORIES = new Set(["perfume", "beauty", "underwear"]);
 const NON_RETURNABLE_STORE = /(^|\.)ebay\./;
@@ -425,8 +425,10 @@ Deno.serve(async (req) => {
     if (c?.price_usd && c.price_at && Date.now() - new Date(c.price_at).getTime() < PRICE_HOURS * 3_600_000) {
       price ??= num(c.price_usd); priceSource = c.price_source ?? "cache"; priceCached = true;
     }
-    if (!done() && c && (c.source === "store" || c.source === "other_store") &&
-        Date.now() - new Date(c.updated_at).getTime() < CACHE_DAYS * 86_400_000 && c.weight_lbs && c.length_in) {
+    // real readings are kept 30 days; an estimate 7 days, so the paid search is not repeated for every visitor
+    const real = c && (c.source === "store" || c.source === "other_store");
+    const maxAge = (real ? CACHE_DAYS : ESTIMATE_DAYS) * 86_400_000;
+    if (!done() && c && c.source && Date.now() - new Date(c.updated_at).getTime() < maxAge && c.weight_lbs && c.length_in) {
       box = { weight: Number(c.weight_lbs), dims: [Number(c.length_in), Number(c.width_in), Number(c.height_in)] };
       source = c.source ?? "cache"; fromCache = true; category = c.category ?? null; title ??= c.product_name ?? null; image ??= c.image_url ?? null;
     }
@@ -486,8 +488,7 @@ Deno.serve(async (req) => {
     }
   }
 
-  // only real readings are cached; category and AI estimates are cheap to redo and should not block a better reading later
-  if (done() && (source === "store" || source === "other_store") && !fromCache) {
+  if (done() && source && source !== "confirmed" && !fromCache) {
     await db.from("product_cache").upsert({
       url, url_key: key, product_name: title, category, source, image_url: image,
       weight_lbs: box.weight, length_in: box.dims![0], width_in: box.dims![1], height_in: box.dims![2],
