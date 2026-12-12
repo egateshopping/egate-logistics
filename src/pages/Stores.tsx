@@ -7,7 +7,7 @@ import { supabase } from '@/lib/supabase';
 import type { Store } from '@/lib/supabase';
 import { useLanguage } from '@/contexts/LanguageContext';
 
-const categories = ['All', 'Retail', 'Fashion', 'Electronics', 'Cosmetics', 'Sports', 'Watches', 'Chinese'];
+const categories = ['All', 'Retail', 'Fashion', 'Electronics', 'Sports', 'Cosmetics', 'Watches', 'Supplements', 'Kids', 'Auto parts', 'Home'];
 
 export default function Stores() {
   const { isRtl } = useLanguage();
