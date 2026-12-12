@@ -107,7 +107,7 @@ function parseBox(text: string): Box {
 async function amazonPackage(asin: string) {
   if (!HAS_PROVIDER) return null;
   const endpoint = SCRAPEDO
-    ? `https://api.scrape.do/plugin/amazon/pdp?token=${SCRAPEDO}&asin=${asin}&geocode=US`
+    ? `https://api.scrape.do/plugin/amazon/pdp?token=${SCRAPEDO}&asin=${asin}&geocode=US&include_html=true`
     : `https://api.scrapingdog.com/amazon/product?api_key=${SCRAPINGDOG}&domain=com&asin=${asin}&country=us`;
   const res = await fetch(endpoint, { signal: AbortSignal.timeout(30000) }).catch(() => null);
   console.log(`amazon ${asin}: ${await errText(res)}`);
@@ -135,6 +135,16 @@ async function amazonPackage(asin: string) {
   for (const k of ["product_information", "product_details", "technical_details", "specifications", "additional_details",
                    "details", "product_overview", "item_details", "attributes", "dimensions", "weight", "item_weight"]) {
     if (p[k] !== undefined) collect(typeof p[k] === "object" ? p[k] : { [k]: p[k] });
+  }
+  // Not every product has a parsed spec table: read the spec rows from the page HTML when it came along
+  if (!rows.some(([k]) => /dimension|weight|^size$/.test(k))) {
+    const html = Object.values(p).find((v) => typeof v === "string" && v.length > 20000) as string | undefined;
+    if (html) {
+      const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#8206;|&#8207;|&lrm;|&rlm;|\u200e|\u200f/g, " ").replace(/\s+/g, " ");
+      const re = /(Package Dimensions|Product Dimensions|Item Dimensions(?: L x W x H)?|Item Package Dimensions(?: L x W x H)?|Item Weight|Package Weight|Shipping Weight|Size|Weight)\s*:?\s*(\d[^:]{2,60}?)(?=\s+(?:Package|Product|Item|Size|Weight|Shipping|Color|Colour|Brand|Model|Manufacturer|ASIN|Batteries|Customer|Best|Date|Material|Style|Department|Is Discontinued|Country)\b|\s*$)/gi;
+      for (const m of text.matchAll(re)) rows.push([m[1].toLowerCase(), m[2].trim()]);
+    }
   }
   const pick = (re: RegExp) => rows.filter(([k]) => re.test(k)).map(([, v]) => v).join(" ; ");
   console.log(`amazon ${asin} size rows: ${rows.filter(([k]) => /dimension|weight|size/.test(k)).map(([k, v]) => `${k}=${v}`).join(" | ").slice(0, 400) || "none"}`);
