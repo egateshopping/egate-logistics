@@ -285,10 +285,14 @@ function readPage(html: string) {
           if (!o) continue;
           const cur = o.priceCurrency ?? o.priceSpecification?.priceCurrency ?? "USD";
           const p = num(o.price ?? o.lowPrice ?? o.priceSpecification?.price);
-          // the listing's US shipping (schema.org OfferShippingDetails), e.g. eBay
-          const sd = Array.isArray(o.shippingDetails) ? o.shippingDetails[0] : o.shippingDetails;
-          const rate = sd?.shippingRate?.value ?? sd?.shippingRate?.price;
-          if (shipping === null && rate !== undefined && (sd?.shippingRate?.currency ?? "USD") === "USD") shipping = Number(rate) || 0;
+          // the listing's shipping to the US (schema.org OfferShippingDetails), cheapest option, e.g. eBay
+          for (const sd of [o.shippingDetails].flat()) {
+            const country = String(sd?.shippingDestination?.addressCountry ?? "").toUpperCase();
+            const v = Number(sd?.shippingRate?.value ?? sd?.shippingRate?.price);
+            if ((country === "US" || country === "USA") && (sd?.shippingRate?.currency ?? "USD") === "USD" && Number.isFinite(v)) {
+              shipping = shipping === null ? v : Math.min(shipping, v);
+            }
+          }
           if (p && cur === "USD") { price ??= p; break; }
         }
       }

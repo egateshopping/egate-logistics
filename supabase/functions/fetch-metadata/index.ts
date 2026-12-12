@@ -74,15 +74,28 @@ async function handleAmazon(url: string) {
 // ==========================================
 // 0.5. معالج eBay (Direct Fetch with OG tags) 🛒
 // ==========================================
-// The listing's US shipping cost: schema.org shippingDetails first, then the page's "Free shipping" or "US $X shipping".
-// null when the page does not say, so the quote falls back to the store rule.
+// The listing's US shipping cost from its schema.org data: eBay publishes each shipping option as
+// OfferShippingDetails with a destination country. Only options to the US count (our warehouse is in Oregon);
+// the cheapest one is what we would pick. null when the page has none, so the quote uses the store rule instead.
+// The visible "Shipping:" line is not used: it follows the reader's location, and our server is not in the US.
 function ebayShipping(html: string): number | null {
-    const rate = html.match(/"shippingRate"\s*:\s*\{[^}]*?"value"\s*:\s*"?([0-9.]+)"?/i);
-    if (rate) return Number(rate[1]);
-    // only the listing's own "Shipping:" row counts; "Free shipping" also appears on other listings shown on the page
-    const row = html.match(/Shipping:\s*(?:<[^>]+>\s*){0,12}(Free|US\s*\$\s*[0-9]+(?:\.[0-9]{2})?)/i);
-    if (row) return /free/i.test(row[1]) ? 0 : Number(row[1].replace(/[^0-9.]/g, ""));
-    return null;
+    const rates: number[] = [];
+    for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+        try {
+            const data = JSON.parse(m[1]);
+            for (const it of [data].flat()) {
+                for (const o of [it?.offers].flat()) {
+                    for (const sd of [o?.shippingDetails].flat()) {
+                        const country = String(sd?.shippingDestination?.addressCountry ?? "").toUpperCase();
+                        const value = Number(sd?.shippingRate?.value);
+                        const cur = String(sd?.shippingRate?.currency ?? "USD").toUpperCase();
+                        if ((country === "US" || country === "USA") && cur === "USD" && Number.isFinite(value)) rates.push(value);
+                    }
+                }
+            }
+        } catch { /* not every block parses */ }
+    }
+    return rates.length ? Math.min(...rates) : null;
 }
 
 async function handleEbay(url: string) {
