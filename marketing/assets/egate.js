@@ -9,6 +9,10 @@
     ? { calc: 'نحسب السعر الواصل…', steps: ['نقرأ صفحة المنتج في المتجر…', 'نبحث عن الوزن والأبعاد…', 'نبحث عن المنتج نفسه في متاجر أخرى…', 'نحسب الشحن والجمارك…', 'لحظات ونعرض السعر…'], src: { confirmed: 'وزن مقاس في مستودعنا', store: 'الوزن من صفحة المتجر', other_store: 'الوزن من متجر آخر يبيع المنتج نفسه', category: 'تقدير حسب فئة المنتج', ai: 'تقدير حسب نوع المنتج', cache: 'وزن محفوظ لهذا الرابط', suspect: 'تقدير: بيانات المتجر غير مؤكدة' }, done: 'هذا السعر الواصل لرابطك بالدولار الأمريكي.', doneMax: 'نزن الطرد في مستودعنا الأمريكي قبل الشحن: إن كان أخف نعيد لك الفرق، وإن تجاوز هذا الحد نخبرك أولًا، ولك أن تدفع الفرق أو تسترد مالك.', doneEstimate: 'سعر تقديري يُعدَّل حسب الوزن الفعلي في مستودعنا، لأن هذا النوع من المنتجات لا يُرجع عادة.', upTo: 'متوقع حتى', expected: 'المتوقع', review: 'يحتاج هذا الرابط مراجعة من فريقنا. أرسله عبر واتساب ونرد عليك بالسعر.', busy: 'طلبات كثيرة في وقت قصير. حاول بعد دقائق.', lb: 'رطل', est: 'تقدير' }
     : { calc: 'Calculating the landed price…', steps: ['Reading the product page…', 'Looking for the weight and size…', 'Checking other stores for the same product…', 'Working out freight and customs…', 'Almost there…'], src: { confirmed: 'Weighed at our warehouse', store: 'Weight from the store page', other_store: 'Weight from another store selling the same product', category: 'Estimate by product category', ai: 'Estimate by product type', cache: 'Saved weight for this link', suspect: 'Estimate: store figures look doubtful' }, done: 'This is the landed price for your link, in US dollars.', doneMax: 'We weigh the parcel at our US warehouse before it flies: if it is lighter we refund the difference; if it goes over this figure we tell you first, and you choose to pay the difference or get your money back.', doneEstimate: 'An estimate, adjusted to the actual weight at our warehouse, because items like this usually cannot be returned.', upTo: 'Expected up to', expected: 'expected', review: 'This link needs a check by our team. Send it on WhatsApp and we reply with the price.', busy: 'Too many requests in a short time. Try again in a few minutes.', lb: 'lb', est: 'estimate' };
   const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const localMoney = (n, c) => Number(n).toLocaleString('en-US', { minimumFractionDigits: c.decimals, maximumFractionDigits: c.decimals })
+    + ' ' + (AR ? c.ar : c.en);
+  // the price in the visitor's currency first, US dollars beside it
+  const both = (usd, local, c) => c ? `${localMoney(local, c)} · ${money(usd)}` : money(usd);
   const valid = v => /^https?:\/\/\S+\.\S+/i.test(v);
 
   function showError(form, input, error) {
@@ -50,7 +54,9 @@
     const capped = q.returnable !== false && q.max_total_usd && q.max_total_usd > q.total_usd;
     card.dataset.estimate = q.returnable === false && q.weight.estimated ? 'true' : 'false';
     // US dollars until the visitor's country and currency are chosen
-    set('total', capped ? `${T.upTo} ${money(q.max_total_usd)}` : money(q.total_usd));
+    set('total', capped
+      ? `${T.upTo} ${both(q.max_total_usd, q.max_total_local, q.currency)}`
+      : both(q.total_usd, q.total_local, q.currency));
     card.dataset.capped = capped ? 'true' : 'false';
     card.classList.add('is-live');
     card.removeAttribute('role');
@@ -59,6 +65,30 @@
 
   // A bar that creeps toward 90% while we wait and fills when the answer arrives.
   // The step lines name what the server does, in the order it does it.
+  const countryName = form => {
+    const sel = form.querySelector('[data-q-country]');
+    return sel && sel.value ? sel.options[sel.selectedIndex].text : '';
+  };
+
+  // Destination: the visitor's saved choice, else their location from Cloudflare, else "another country"
+  async function initCountry(form) {
+    const sel = form.querySelector('[data-q-country]');
+    if (!sel) return;
+    const has = code => [...sel.options].some(o => o.value === code);
+    let saved = null;
+    try { saved = localStorage.getItem('egate.country'); } catch { /* storage can be off */ }
+    if (saved !== null && (saved === '' || has(saved))) { sel.value = saved; }
+    else {
+      sel.value = '';
+      try {
+        const trace = await (await fetch('/cdn-cgi/trace', { cache: 'no-store' })).text();
+        const loc = (trace.match(/^loc=([A-Z]{2})$/m) || [])[1];
+        if (loc && has(loc)) sel.value = loc;
+      } catch { /* not on Cloudflare: keep "another country" */ }
+    }
+    sel.addEventListener('change', () => { try { localStorage.setItem('egate.country', sel.value); } catch { /* ignore */ } });
+  }
+
   function startProgress(form, status) {
     const bar = form.querySelector('[data-q-progress]');
     const fill = bar && bar.querySelector('.q-progress__fill');
@@ -106,7 +136,7 @@
       const res = await fetch(form.dataset.quoteEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: value, quantity: 1 }),
+        body: JSON.stringify({ url: value, quantity: 1, country: form.querySelector('[data-q-country]')?.value || null }),
         signal: abort.signal,
       });
       if (res.status === 429) { status.textContent = T.busy; return; }
@@ -114,10 +144,13 @@
       if (!res.ok || q.needs_review || !q.lines) throw new Error('review');
       if (card) fill(card, q);
       status.textContent = card && card.dataset.capped === 'true'
-        ? `${T.doneMax} ${T.expected}: ${money(q.total_usd)}.`
+        ? `${T.doneMax} ${T.expected}: ${both(q.total_usd, q.total_local, q.currency)}.`
         : card && card.dataset.estimate === 'true' ? T.doneEstimate : T.done;
       const msg = form.dataset.orderMessage.replace('{url}', value).replace('{qty}', '1')
-        .replace('{total}', q.returnable !== false && q.max_total_usd > q.total_usd ? `${T.upTo} ${money(q.max_total_usd)}` : money(q.total_usd)).replace('{id}', q.quote_id || '');
+        .replace('{total}', q.returnable !== false && q.max_total_usd > q.total_usd
+          ? `${T.upTo} ${both(q.max_total_usd, q.max_total_local, q.currency)}`
+          : both(q.total_usd, q.total_local, q.currency))
+        .replace('{country}', countryName(form)).replace('{id}', q.quote_id || '');
       offerWhatsApp(order, msg);
     } catch {
       status.textContent = T.review;
@@ -154,8 +187,10 @@
     // (browsers refill fields after a refresh, which made an old link look current)
     if (form.dataset.quoteEndpoint) {
       const link = new URLSearchParams(location.search).get('link');
-      if (link && valid(link)) { input.value = link; quote(form, link); }
-      else input.value = '';
+      initCountry(form).finally(() => {
+        if (link && valid(link)) { input.value = link; quote(form, link); }
+      });
+      if (!(link && valid(link))) input.value = '';
     }
   });
 })();

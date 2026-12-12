@@ -75,7 +75,9 @@ Delivery city:" data-order-message="Hello, I would like to order this product:
 Quantity: {qty}
 Landed price shown: {total}
 Quote: {id}
-Delivery city:" novalidate>
+Deliver to: {country}
+City:" novalidate>
+            <div class="link-form__dest"><label for="product-link-country">Deliver to</label><select class="link-form__country" id="product-link-country" data-q-country><option value="AE">United Arab Emirates</option><option value="SA">Saudi Arabia</option><option value="QA">Qatar</option><option value="IQ">Iraq</option><option value="KW">Kuwait</option><option value="BH">Bahrain</option><option value="OM">Oman</option><option value="">Another country (US dollars)</option></select></div>
             <label for="product-link">Product link</label>
             <div class="link-form__row">
               <span class="link-form__field"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><input class="m-input" id="product-link" name="text" type="url" inputmode="url" dir="ltr" autocomplete="url" placeholder="Paste the link from the US store" required aria-describedby="product-link-hint product-link-err"></span>

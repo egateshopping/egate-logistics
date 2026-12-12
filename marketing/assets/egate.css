@@ -163,3 +163,10 @@ html[dir="rtl"] .link::after { content: "\2190"; }
   .q-progress__fill { transition: none; }
   .q-progress__fill::after, .quote.is-loading i { animation: none; }
 }
+
+/* destination country above the link field */
+.link-form__dest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.link-form__dest label { font-size: var(--t-small); font-weight: 500; }
+.link-form__country { height: 40px; min-width: 200px; padding-inline: 12px 32px; background: var(--p-bg); color: var(--p-ink);
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm); font: inherit; font-size: 16px; }
+.quote .q__value small { color: inherit; opacity: .75; font-weight: 400; }

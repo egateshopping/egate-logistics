@@ -372,11 +372,12 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
-  let url: string, quantity: number;
+  let url: string, quantity: number, country: string | null = null;
   try {
     const body = await req.json();
     url = String(body.url ?? "").trim();
     quantity = Math.min(20, Math.max(1, parseInt(body.quantity ?? 1) || 1));
+    country = /^[A-Za-z]{2}$/.test(String(body.country ?? "")) ? String(body.country).toUpperCase() : null;
     if (!/^https?:$/.test(new URL(url).protocol)) throw new Error();
   } catch {
     return json({ error: "invalid_link" }, 400);
@@ -392,12 +393,17 @@ Deno.serve(async (req) => {
 
   const key = urlKey(url);
   const asin = key.startsWith("amazon:") ? key.slice(7) : null;
-  const [{ data: rows }, { data: cats }] = await Promise.all([
+  const [{ data: rows }, { data: cats }, { data: dest }] = await Promise.all([
     db.from("app_settings").select("key, value"),
     db.from("category_defaults").select("category_name, default_weight_lbs, default_length, default_width, default_height, keywords"),
+    country ? db.from("countries").select("*").eq("code", country).eq("is_active", true).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const s = { ...DEFAULTS };
   for (const r of rows ?? []) { const n = parseFloat(r.value); if (r.key in s && Number.isFinite(n)) s[r.key] = n; }
+  // a market can override the global prices; null means the global value
+  for (const k of ["shipping_rate_per_lb", "min_shipping", "customs_rate", "service_fee"]) {
+    if (dest && dest[k] !== null && dest[k] !== undefined) s[k] = Number(dest[k]);
+  }
 
   let title: string | null = null, price: number | null = null, image: string | null = null;
   let box: Box = { weight: null, dims: null };
@@ -541,8 +547,20 @@ Deno.serve(async (req) => {
       lines: { product_usd: r2(expected.item), shipping_usd: r2(expected.shipping), customs_usd: r2(expected.customs), fee_usd: r2(s.service_fee) },
       total_usd: r2(expected.total),
       max_total_usd: r2(ceiling.total),
-      total_iqd: Math.round(expected.total * s.market_rate / 250) * 250,
-      max_total_iqd: Math.round(ceiling.total * s.market_rate / 250) * 250,
+      ...(dest ? (() => {
+        const local = (usd: number) => {
+          const v = usd * Number(dest.usd_rate);
+          if (dest.round_to) return Math.round(v / Number(dest.round_to)) * Number(dest.round_to);
+          const f = 10 ** Number(dest.decimals ?? 2);
+          return Math.round(v * f) / f;
+        };
+        return {
+          country: dest.code,
+          currency: { code: dest.currency, en: dest.currency_en, ar: dest.currency_ar, decimals: dest.round_to ? 0 : Number(dest.decimals ?? 2), usd_rate: Number(dest.usd_rate) },
+          total_local: local(expected.total),
+          max_total_local: local(ceiling.total),
+        };
+      })() : {}),
     };
   }
   const { data: q } = await db.from("quote_requests").insert({
