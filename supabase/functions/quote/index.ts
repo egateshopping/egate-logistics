@@ -9,6 +9,9 @@
 //   5. category   title keywords against category_defaults (realistic shipping boxes)
 //   6. ai         OpenAI only picks one of our categories when no keyword matches; the numbers stay ours
 //
+// Product price: the store page (per-store handlers), Amazon's API, the page through Scrapingdog's proxy
+// when the store blocks direct reads, then a search result from the same store; cached 36 hours.
+//
 // Price, same rule as AdminOrderCard.calcPricing:
 //   chargeable = max(actual, L×W×H ÷ volumetric_divisor) per unit × quantity
 //   shipping   = chargeable < 0.5 lb ? min_shipping : chargeable × shipping_rate_per_lb
@@ -26,7 +29,7 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const SCRAPINGDOG = Deno.env.get("SCRAPINGDOG_API_KEY") ?? "";
 const OPENAI = Deno.env.get("OPENAI_API_KEY") ?? "";
 const db = createClient(SUPABASE_URL, SERVICE_KEY);
-const RATE_LIMIT = 10, RATE_WINDOW_MIN = 10, CACHE_DAYS = 30;
+const RATE_LIMIT = 10, RATE_WINDOW_MIN = 10, CACHE_DAYS = 30, PRICE_HOURS = 36;
 const DEFAULTS: Record<string, number> = {
   shipping_rate_per_lb: 10, min_shipping: 8, customs_rate: 10, service_fee: 2,
   volumetric_divisor: 139, quote_rounding_step_lb: 0, quote_safety_margin: 0.15, market_rate: 1500,
@@ -151,6 +154,60 @@ async function otherStores(title: string): Promise<{ box: Box; asin: string | nu
   return null;
 }
 
+// Price, title and picture from a product page's own markup: JSON-LD offers, then price meta tags
+function readPage(html: string) {
+  let price: number | null = null, title: string | null = null, image: string | null = null;
+  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const data = JSON.parse(m[1]);
+      const items = (Array.isArray(data) ? data : data["@graph"] ?? [data]).flat();
+      for (const it of items) {
+        if (!/Product/i.test(String(it?.["@type"] ?? ""))) continue;
+        title ??= it.name ?? null;
+        image ??= Array.isArray(it.image) ? it.image[0] : (typeof it.image === "string" ? it.image : it.image?.url ?? null);
+        const offers = Array.isArray(it.offers) ? it.offers : it.offers?.offers ?? [it.offers];
+        for (const o of offers) {
+          if (!o) continue;
+          const cur = o.priceCurrency ?? o.priceSpecification?.priceCurrency ?? "USD";
+          const p = num(o.price ?? o.lowPrice ?? o.priceSpecification?.price);
+          if (p && cur === "USD") { price ??= p; break; }
+        }
+      }
+    } catch { /* not every block parses */ }
+  }
+  price ??= num(html.match(/<meta[^>]+(?:property|name|itemprop)=["'](?:product:price:amount|og:price:amount|price)["'][^>]+content=["']([\d.,]+)/i)?.[1]);
+  price ??= num(html.match(/itemprop=["']price["'][^>]+content=["']([\d.,]+)/i)?.[1]);
+  title ??= html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)/i)?.[1] ?? null;
+  image ??= html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)/i)?.[1] ?? null;
+  return { price, title, image };
+}
+
+// When a store blocks direct reads: the page through Scrapingdog, ordinary proxy first, then premium
+async function pageViaProxy(url: string) {
+  if (!SCRAPINGDOG) return null;
+  for (const extra of ["&dynamic=false", "&dynamic=false&premium=true"]) {
+    const res = await fetch(`https://api.scrapingdog.com/scrape?api_key=${SCRAPINGDOG}&url=${encodeURIComponent(url)}${extra}`,
+      { signal: AbortSignal.timeout(30000) }).catch(() => null);
+    if (!res || !res.ok) continue;
+    const page = readPage(await res.text());
+    if (page.price) return page;
+  }
+  return null;
+}
+
+// Last resort for the price: a search result from the same store that shows it
+async function priceFromSearch(title: string, url: string) {
+  const host = new URL(url).hostname.replace(/^www\./, "");
+  const results = await google(`${title} site:${host}`);
+  for (const r of results) {
+    if (!r.link || !r.link.includes(host)) continue;
+    const m = `${r.title ?? ""} ${r.snippet ?? ""}`.match(/\$\s?(\d{1,5}(?:,\d{3})*(?:\.\d{2})?)/);
+    const p = num(m?.[1]);
+    if (p) return p;
+  }
+  return null;
+}
+
 function matchCategory(title: string, cats: Category[]) {
   const t = ` ${title.toLowerCase().replace(/[^a-z0-9'\- ]/g, " ")} `;
   let best: Category | null = null, len = 0;
@@ -230,7 +287,7 @@ Deno.serve(async (req) => {
 
   let title: string | null = null, price: number | null = null, image: string | null = null;
   let box: Box = { weight: null, dims: null };
-  let source = "", category: string | null = null, fromCache = false;
+  let source = "", category: string | null = null, fromCache = false, priceSource = "", priceCached = false;
   const done = () => box.weight !== null && box.dims !== null;
 
   // 1. measured at our warehouse
@@ -239,13 +296,16 @@ Deno.serve(async (req) => {
   if (mem?.weight) {
     box = { weight: Number(mem.weight), dims: mem.length_in ? [Number(mem.length_in), Number(mem.width_in), Number(mem.height_in)] : null };
     if (done()) source = "confirmed";
-    title = mem.product_title; price = num(mem.price); image = mem.image_url;
+    title = mem.product_title; image = mem.image_url;
   }
 
-  // 2. an earlier reading of this link
-  if (!done()) {
+  // 2. an earlier reading of this link (weights for 30 days, prices for 36 hours)
+  {
     const { data: c } = await db.from("product_cache").select("*").eq("url_key", key).maybeSingle();
-    if (c && Date.now() - new Date(c.updated_at).getTime() < CACHE_DAYS * 86_400_000 && c.weight_lbs && c.length_in) {
+    if (c?.price_usd && c.price_at && Date.now() - new Date(c.price_at).getTime() < PRICE_HOURS * 3_600_000) {
+      price ??= num(c.price_usd); priceSource = c.price_source ?? "cache"; priceCached = true;
+    }
+    if (!done() && c && Date.now() - new Date(c.updated_at).getTime() < CACHE_DAYS * 86_400_000 && c.weight_lbs && c.length_in) {
       box = { weight: Number(c.weight_lbs), dims: [Number(c.length_in), Number(c.width_in), Number(c.height_in)] };
       source = c.source ?? "cache"; fromCache = true; category = c.category ?? null; title ??= c.product_name ?? null; image ??= c.image_url ?? null;
     }
@@ -255,7 +315,8 @@ Deno.serve(async (req) => {
   if (!title || price === null) {
     const meta = await callFunction("fetch-metadata", { url });
     if (meta && meta.title !== "Manual Entry Required") {
-      title ??= meta.title ?? null; price ??= num(meta.price); image ??= meta.image ?? null;
+      title ??= meta.title ?? null; image ??= meta.image ?? null;
+      if (price === null && num(meta.price)) { price = num(meta.price); priceSource = "store"; }
     }
   }
 
@@ -263,12 +324,23 @@ Deno.serve(async (req) => {
   if (!done() && asin) {
     const a = await amazonPackage(asin);
     if (a) {
-      title ??= a.title; price ??= a.price; image ??= a.image;
+      title ??= a.title; image ??= a.image;
+      if (price === null && a.price) { price = a.price; priceSource = "store"; }
       if (a.box.weight && a.box.dims) { box = a.box; source = "store"; }
     }
   }
 
+  // store blocked the direct read: through the proxy, then a search result from the same store
+  if (price === null) {
+    const p = await pageViaProxy(url);
+    if (p) { price = p.price; priceSource = "store_proxy"; title ??= p.title; image ??= p.image; }
+  }
   title = decode(title);
+  if (price === null && title) {
+    const p = await priceFromSearch(title, url);
+    if (p) { price = p; priceSource = "search"; }
+  }
+  if (price === null && mem?.price) { price = num(mem.price); priceSource = "warehouse_record"; }
 
   // 4. the same product on other stores
   if (!done() && title) {
@@ -297,9 +369,14 @@ Deno.serve(async (req) => {
     }, { onConflict: "url" });
   }
 
+  if (price !== null && !priceCached && priceSource && priceSource !== "warehouse_record") {
+    await db.from("product_cache").upsert({ url, url_key: key, price_usd: price, price_source: priceSource, price_at: new Date().toISOString() },
+      { onConflict: "url" });
+  }
+
   // ---- price
   const needsReview = price === null || !done();
-  let out: Record<string, unknown> = { title, image, quantity, needs_review: needsReview };
+  let out: Record<string, unknown> = { title, image, quantity, needs_review: needsReview, price_source: priceSource || null };
   if (!needsReview) {
     const priceFor = (chargeable: number) => {
       const shipping = chargeable < 0.5 ? s.min_shipping : chargeable * s.shipping_rate_per_lb;
