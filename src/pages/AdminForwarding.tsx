@@ -19,15 +19,20 @@ type Line = CrmItem & { crm_orders: { customer_id: string | null; customer_name:
 const field = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm';
 
 // Text out of a PDF, page by page, without any AI: the PDF's own text layer.
+// pdf.js loads from cdnjs only when a PDF is uploaded, so the app bundle stays small.
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38';
+type PdfJs = {
+  GlobalWorkerOptions: { workerSrc: string };
+  getDocument: (o: { data: Uint8Array }) => { promise: Promise<{ numPages: number; getPage: (n: number) => Promise<{ getTextContent: () => Promise<{ items: Array<{ str?: string }> }> }> }> };
+};
 async function pdfText(file: File): Promise<string> {
-  const pdfjs = await import('pdfjs-dist');
-  const worker = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
-  pdfjs.GlobalWorkerOptions.workerSrc = worker;
+  const pdfjs = (await import(/* @vite-ignore */ `${PDFJS}/pdf.min.mjs`)) as PdfJs;
+  pdfjs.GlobalWorkerOptions.workerSrc = `${PDFJS}/pdf.worker.min.mjs`;
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   const pages: string[] = [];
   for (let p = 1; p <= doc.numPages; p++) {
     const c = await (await doc.getPage(p)).getTextContent();
-    pages.push(c.items.map((it) => ('str' in it ? it.str : '')).join(' '));
+    pages.push(c.items.map((it) => it.str ?? '').join(' '));
   }
   return pages.join('\n');
 }
