@@ -70,6 +70,7 @@ export function OrderCard({ o, items, ar, onSaved, showCustomer }: {
         {o.payment_mode && <span className="rounded-full bg-secondary px-2 py-0.5 text-xs">{tr(L.payment[o.payment_mode], ar)}{o.payment_source === 'sheet' ? (ar ? ' · من الشيت' : ' · from sheet') : ''}</span>}
         {o.paid_in_full && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">{ar ? 'مسدَّد' : 'Paid'}</span>}
         {o.delivered_at && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800"><PackageCheck className="h-3 w-3" />{ar ? 'سُلِّم' : 'Delivered'}</span>}
+        <span className="hidden truncate text-xs text-muted-foreground sm:inline" dir="ltr">{[...new Set(items.map((i) => i.store_host).filter(Boolean))].slice(0, 3).join(' · ')}</span>
         <span className="ms-auto text-sm font-medium tabular-nums">{money(o.total_usd, o.total_iqd)}</span>
         {due && <span className="inline-flex items-center gap-1 text-xs text-red-700"><Wallet className="h-3 w-3" />{ar ? 'المتبقي' : 'Due'} {due}</span>}
         <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -77,18 +78,32 @@ export function OrderCard({ o, items, ar, onSaved, showCustomer }: {
       {open && (
         <div className="space-y-4 border-t border-border p-4">
           <div className="space-y-2">
-            {items.map((i) => (
-              <div key={i.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 rounded-lg bg-secondary/50 p-3 text-sm">
-                <span className="text-xs text-muted-foreground">#{i.sheet_no}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2">{i.product_name || i.store_host || '—'}</span>
-                  {(i.specs || i.notes) && <span className="block text-xs text-muted-foreground">{[i.specs, i.notes].filter(Boolean).join(' · ')}</span>}
-                </span>
-                <span className="tabular-nums">{i.qty ?? 1} × {i.price === null ? '—' : i.currency === 'USD' ? `$${num(i.price, 2)}` : `${num(i.price)} IQD`}</span>
-                <span className={`rounded-full px-2 py-0.5 text-xs ${statusClass[i.status] ?? statusClass.none}`}>{tr(L.status[i.status], ar)}</span>
-                {i.link && <a href={i.link} target="_blank" rel="noreferrer" className="text-primary" aria-label={ar ? 'فتح الرابط' : 'Open link'}><ExternalLink className="h-4 w-4" /></a>}
-              </div>
-            ))}
+            {items.map((i) => {
+              const line = i.price === null ? null : i.price * (i.qty ?? 1);
+              const fmt = (v: number) => (i.currency === 'USD' ? `$${num(v, 2)}` : `${num(v)} IQD`);
+              return (
+                <div key={i.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 rounded-lg bg-secondary/50 p-3 text-sm">
+                  <span className="text-xs text-muted-foreground">#{i.sheet_no}</span>
+                  <span className="min-w-0 flex-1">
+                    {i.link
+                      ? <a href={i.link} target="_blank" rel="noreferrer" className="line-clamp-2 font-medium text-primary hover:underline">{i.product_name || i.link}</a>
+                      : <span className="line-clamp-2">{i.product_name || '—'}</span>}
+                    <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                      {i.store_host && (i.link
+                        ? <a href={i.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded bg-background px-1.5 py-0.5 text-primary hover:underline" dir="ltr"><ExternalLink className="h-3 w-3" />{i.store_host}</a>
+                        : <span dir="ltr">{i.store_host}</span>)}
+                      {!i.link && <span className="text-amber-700">{ar ? 'لا رابط في الشيت' : 'No link in the sheet'}</span>}
+                      {[i.specs, i.notes].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                  <span className="text-end tabular-nums">
+                    <span className="block">{i.qty ?? 1} × {i.price === null ? '—' : fmt(i.price)}</span>
+                    {line !== null && (i.qty ?? 1) > 1 && <span className="block font-medium">{fmt(line)}</span>}
+                  </span>
+                  <span className={`rounded-full px-2 py-0.5 text-xs ${statusClass[i.status] ?? statusClass.none}`}>{tr(L.status[i.status], ar)}</span>
+                </div>
+              );
+            })}
             {o.sheet_notes && <p className="whitespace-pre-line rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">{o.sheet_notes}</p>}
           </div>
 

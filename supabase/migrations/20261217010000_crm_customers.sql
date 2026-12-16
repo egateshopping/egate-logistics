@@ -548,8 +548,9 @@ begin
              (array_agg(r.address_raw order by r.sheet_no) filter (where r.address_raw is not null))[1] as address_raw,
              case when p_source = 'alibaba' then
                (array_agg(r.page_name order by r.sheet_no) filter (where r.page_name is not null))[1] end as shipping_method,
-             coalesce(sum(r.price) filter (where r.currency = 'USD' and r.status <> 'cancelled'), 0) as total_usd,
-             coalesce(sum(r.price) filter (where r.currency = 'IQD' and r.status <> 'cancelled'), 0) as total_iqd,
+             -- Pricing in the sheet is the price of one piece: the line costs price x quantity
+             coalesce(sum(r.price * coalesce(r.qty, 1)) filter (where r.currency = 'USD' and r.status <> 'cancelled'), 0) as total_usd,
+             coalesce(sum(r.price * coalesce(r.qty, 1)) filter (where r.currency = 'IQD' and r.status <> 'cancelled'), 0) as total_iqd,
              bool_or(r.currency_guessed) as currency_guessed,
              count(*) as item_count,
              coalesce(sum(r.qty), 0) as qty_total,
@@ -838,8 +839,8 @@ select coalesce(i.store_host, 'unknown') as store_host,
        count(*) as items,
        count(distinct i.order_id) as orders,
        count(distinct o.customer_id) as customers,
-       coalesce(sum(i.price) filter (where i.currency = 'USD'), 0) as total_usd,
-       coalesce(sum(i.price) filter (where i.currency = 'IQD'), 0) as total_iqd
+       coalesce(sum(i.price * coalesce(i.qty, 1)) filter (where i.currency = 'USD'), 0) as total_usd,
+       coalesce(sum(i.price * coalesce(i.qty, 1)) filter (where i.currency = 'IQD'), 0) as total_iqd
   from public.crm_order_items i
   join public.crm_orders o on o.id = i.order_id
  where i.status <> 'cancelled'

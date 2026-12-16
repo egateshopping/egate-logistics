@@ -1,0 +1,322 @@
+-- Pricing in the sheet is the price of one piece. An order line now costs price x quantity,
+-- so order totals, customer totals and store totals count every piece.
+
+create or replace function public.crm_apply_sheet(p_source text, p_token text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  rec record;
+  v_cid uuid;
+  k text;
+  v_new int := 0;
+  v_orders int;
+  v_items int;
+  v_removed int;
+begin
+  if not (public.has_role(auth.uid(), 'admin') or public.crm_token_ok(p_token)
+          or (auth.uid() is null and session_user in ('postgres', 'supabase_admin'))) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  perform set_config('crm.applying', '1', true);
+
+  drop table if exists _crm_rows;
+  create temp table _crm_rows on commit drop as
+  with base as (
+    select s.sheet_no,
+           s.bg,
+           nullif(trim(s.cells[2]), '') as date_raw,
+           public.crm_clean_name(s.cells[3]) as name_raw,
+           nullif(trim(s.cells[4]), '') as phone_raw,
+           nullif(trim(s.cells[5]), '') as address_raw,
+           nullif(trim(s.cells[6]), '') as app_raw,
+           nullif(trim(s.cells[7]), '') as qty_raw,
+           nullif(trim(s.cells[8]), '') as price_raw,
+           nullif(trim(s.cells[9]), '') as cur_raw,
+           nullif(nullif(trim(s.cells[11]), ''), '-') as notes,
+           nullif(trim(s.cells[12]), '') as page_name,
+           nullif(trim(s.cells[13]), '') as link,
+           nullif(trim(s.cells[14]), '') as product_name,
+           nullif(trim(s.cells[16]), '') as product_price,
+           nullif(trim(s.cells[17]), '') as specs,
+           (select string_agg(trim(x), ' | ')
+              from unnest(case when p_source = 'alibaba' then s.cells[18:19] else s.cells[18:26] end) x
+             where nullif(nullif(trim(x), ''), '-') is not null) as extra_raw,
+           case when p_source = 'alibaba' then nullif(trim(s.cells[20]), '') end as vendor_order_no
+      from public.crm_sheet_rows s
+     where s.source = p_source
+       and exists (select 1 from generate_subscripts(s.cells, 1) i
+                    where i > 1 and nullif(trim(s.cells[i]), '') is not null)
+  ), heads as (
+    select b.*,
+           (b.date_raw is not null or b.name_raw is not null) as has_head,
+           public.crm_name_key(b.name_raw) as name_key
+      from base b
+  ), marked as (
+    select h.*,
+           lag(h.date_raw) over w as prev_date,
+           lag(h.name_key) over w as prev_name
+      from heads h
+     window w as (partition by h.has_head order by h.sheet_no)
+  ), starts as (
+    select m.*,
+           case
+             when row_number() over (order by m.sheet_no) = 1 then true
+             when not m.has_head then false
+             when m.name_key is not null and m.name_key = m.prev_name
+                  and m.date_raw is not distinct from m.prev_date then false
+             when m.name_key is null and m.date_raw is null then false
+             else true
+           end as is_start
+      from marked m
+  ), grouped as (
+    select st.*, sum(case when st.is_start then 1 else 0 end) over (order by st.sheet_no) as grp
+      from starts st
+  )
+  select g.*,
+         min(g.sheet_no) over (partition by g.grp) as head_no,
+         c.price,
+         -- the marked currency, unless the amount cannot be in it: $136,000 is dinars, 95 D is dollars
+         case
+           when c.marked = 'USD' and c.price >= 10000 then 'IQD'
+           when c.marked = 'IQD' and c.price > 0 and c.price < 1000 then 'USD'
+           when c.marked is not null then c.marked
+           when c.price >= 1000 then 'IQD'
+           when c.price is not null then 'USD'
+         end as currency,
+         (c.price is not null and (c.marked is null
+            or (c.marked = 'USD' and c.price >= 10000)
+            or (c.marked = 'IQD' and c.price > 0 and c.price < 1000))) as currency_guessed,
+         nullif(regexp_replace(public.crm_digits(g.qty_raw), '[^0-9]', '', 'g'), '')::int as qty,
+         public.crm_status_from_bg(g.bg) as status,
+         lower(coalesce(
+           -- a link shared through Facebook carries the store address inside it
+           substring(g.link from 'l\.facebook\.com/l\.php\?u=https?%3A%2F%2F(?:www\.|m\.|ar\.|smile\.)?([^%&/]+)'),
+           substring(g.link from '^https?://(?:www\.|m\.|ar\.|smile\.)?([^/:?#]+)'))) as host
+    from grouped g
+    cross join lateral (select public.crm_amount(g.price_raw) as price, public.crm_currency(g.cur_raw) as marked) c;
+
+  drop table if exists _crm_heads;
+  create temp table _crm_heads on commit drop as
+  select x.head_no,
+         x.order_date,
+         x.order_date is null as date_missing,
+         x.customer_name, x.channel, x.phone_raw, x.address_raw, x.shipping_method,
+         x.total_usd, x.total_iqd, x.currency_guessed, x.item_count, x.qty_total,
+         case
+           when x.n_live = 0 and x.n_cancel > 0 then 'cancelled'
+           when x.n_problem > 0 then 'problem'
+           when x.n_pending > 0 then 'pending'
+           when x.n_purchased > 0 then 'purchased'
+           when x.n_other > 0 then 'other'
+           else 'none'
+         end as status,
+         x.notes_all,
+         (public.crm_parse_payment(x.notes_all)).*
+    from (
+      select r.head_no,
+             (array_agg(public.crm_date(r.date_raw) order by r.sheet_no)
+                filter (where public.crm_date(r.date_raw) is not null))[1] as order_date,
+             (array_agg(r.name_raw order by r.sheet_no) filter (where r.name_raw is not null))[1] as customer_name,
+             (array_agg(public.crm_channel(r.app_raw) order by r.sheet_no)
+                filter (where public.crm_channel(r.app_raw) is not null))[1] as channel,
+             string_agg(distinct r.phone_raw, ' / ') as phone_raw,
+             (array_agg(r.address_raw order by r.sheet_no) filter (where r.address_raw is not null))[1] as address_raw,
+             case when p_source = 'alibaba' then
+               (array_agg(r.page_name order by r.sheet_no) filter (where r.page_name is not null))[1] end as shipping_method,
+             -- Pricing in the sheet is the price of one piece: the line costs price x quantity
+             coalesce(sum(r.price * coalesce(r.qty, 1)) filter (where r.currency = 'USD' and r.status <> 'cancelled'), 0) as total_usd,
+             coalesce(sum(r.price * coalesce(r.qty, 1)) filter (where r.currency = 'IQD' and r.status <> 'cancelled'), 0) as total_iqd,
+             bool_or(r.currency_guessed) as currency_guessed,
+             count(*) as item_count,
+             coalesce(sum(r.qty), 0) as qty_total,
+             count(*) filter (where r.status <> 'cancelled') as n_live,
+             count(*) filter (where r.status = 'cancelled') as n_cancel,
+             count(*) filter (where r.status = 'problem') as n_problem,
+             count(*) filter (where r.status = 'pending') as n_pending,
+             count(*) filter (where r.status = 'purchased') as n_purchased,
+             count(*) filter (where r.status = 'other') as n_other,
+             nullif(concat_ws(E'\n', string_agg(r.notes, E'\n' order by r.sheet_no),
+                                     string_agg(r.extra_raw, E'\n' order by r.sheet_no)), '') as notes_all
+        from _crm_rows r
+       group by r.head_no
+    ) x;
+
+  -- The sheet runs in date order. A date in the future, or one far from both the order above
+  -- and the order below it, is a typo.
+  update _crm_heads set order_date = null, date_missing = true
+   where order_date > current_date + 1;
+  update _crm_heads h
+     set order_date = null, date_missing = true
+    from (
+      select x.head_no, x.order_date,
+             lag(x.order_date) over (order by x.head_no) as prev_d,
+             lead(x.order_date) over (order by x.head_no) as next_d
+        from _crm_heads x
+       where x.order_date is not null
+    ) w
+   where w.head_no = h.head_no
+     and (w.prev_d is not null or w.next_d is not null)
+     and (w.prev_d is null or abs(w.order_date - w.prev_d) > 60)
+     and (w.next_d is null or abs(w.order_date - w.next_d) > 60);
+
+  -- An order with no readable date takes the date of the order before it.
+  update _crm_heads h
+     set order_date = (select max(p.order_date) from _crm_heads p where p.head_no < h.head_no)
+   where h.order_date is null;
+
+  insert into public.crm_orders as o (
+    source, sheet_no, order_date, date_guessed, customer_name, channel, sheet_phone, sheet_address,
+    total_usd, total_iqd, currency_guessed, item_count, qty_total, status, sheet_notes, shipping_method,
+    payment_mode, payment_source, deposit_amount, deposit_currency, balance_due)
+  select p_source, h.head_no, h.order_date, h.date_missing, h.customer_name, h.channel, h.phone_raw, h.address_raw,
+         h.total_usd, h.total_iqd, h.currency_guessed, h.item_count, h.qty_total, h.status, h.notes_all, h.shipping_method,
+         h.mode, case when h.mode is not null then 'sheet' end, h.deposit,
+         h.dep_currency,
+         h.balance
+    from _crm_heads h
+  on conflict (source, sheet_no) do update set
+    order_date = excluded.order_date,
+    date_guessed = excluded.date_guessed,
+    customer_name = excluded.customer_name,
+    channel = excluded.channel,
+    sheet_phone = excluded.sheet_phone,
+    sheet_address = excluded.sheet_address,
+    total_usd = excluded.total_usd,
+    total_iqd = excluded.total_iqd,
+    currency_guessed = excluded.currency_guessed,
+    item_count = excluded.item_count,
+    qty_total = excluded.qty_total,
+    status = excluded.status,
+    sheet_notes = excluded.sheet_notes,
+    shipping_method = excluded.shipping_method,
+    payment_mode = case when o.payment_source = 'staff' then o.payment_mode else excluded.payment_mode end,
+    payment_source = case when o.payment_source = 'staff' then o.payment_source else excluded.payment_source end,
+    deposit_amount = case when o.payment_source = 'staff' then o.deposit_amount else excluded.deposit_amount end,
+    deposit_currency = case when o.payment_source = 'staff' then o.deposit_currency else excluded.deposit_currency end,
+    balance_due = case when o.payment_source = 'staff' then o.balance_due else excluded.balance_due end,
+    -- a customer typed into the sheet later replaces "unknown"; a filed customer is never moved by the sync
+    customer_id = case when o.customer_name is distinct from excluded.customer_name and o.customer_id is not null
+                        and not exists (select 1 from public.crm_customer_aliases a
+                                         where a.customer_id = o.customer_id and a.kind = 'name'
+                                           and a.key = public.crm_name_key(excluded.customer_name))
+                       then null else o.customer_id end;
+  get diagnostics v_orders = row_count;
+
+  insert into public.crm_order_items as i (
+    order_id, source, sheet_no, qty, price, currency, currency_guessed, status, link, store_host,
+    product_name, product_price, specs, notes, extra, vendor_order_no, updated_at)
+  select o.id, p_source, r.sheet_no, r.qty, r.price, r.currency, r.currency_guessed, r.status, r.link, r.host,
+         r.product_name, r.product_price, r.specs, r.notes, r.extra_raw, r.vendor_order_no, now()
+    from _crm_rows r
+    join public.crm_orders o on o.source = p_source and o.sheet_no = r.head_no
+  on conflict (source, sheet_no) do update set
+    order_id = excluded.order_id, qty = excluded.qty, price = excluded.price, currency = excluded.currency,
+    currency_guessed = excluded.currency_guessed, status = excluded.status, link = excluded.link,
+    store_host = excluded.store_host, product_name = excluded.product_name,
+    product_price = excluded.product_price, specs = excluded.specs, notes = excluded.notes,
+    extra = excluded.extra, vendor_order_no = excluded.vendor_order_no, updated_at = now();
+  get diagnostics v_items = row_count;
+
+  delete from public.crm_order_items i
+   where i.source = p_source and not exists (select 1 from _crm_rows r where r.sheet_no = i.sheet_no);
+
+  -- Orders that no longer start a group in the sheet go, unless staff recorded payment or delivery on them.
+  delete from public.crm_orders o
+   where o.source = p_source
+     and not exists (select 1 from _crm_heads h where h.head_no = o.sheet_no)
+     and o.payment_source is distinct from 'staff'
+     and o.delivered_at is null
+     and not exists (select 1 from public.crm_order_items i where i.order_id = o.id);
+  get diagnostics v_removed = row_count;
+
+  -- File every order that has no customer yet: by phone, then by name.
+  for rec in
+    select o.id, o.customer_name, public.crm_name_key(o.customer_name) as nk,
+           public.crm_phone_keys(o.sheet_phone) as phones, o.sheet_address, o.channel
+      from public.crm_orders o
+     where o.source = p_source and o.customer_id is null and o.customer_name is not null
+     order by o.order_date, o.sheet_no
+  loop
+    v_cid := null;
+    foreach k in array rec.phones loop
+      select a.customer_id into v_cid from public.crm_customer_aliases a where a.kind = 'phone' and a.key = k;
+      exit when v_cid is not null;
+    end loop;
+    if v_cid is null and rec.nk is not null then
+      select a.customer_id into v_cid from public.crm_customer_aliases a where a.kind = 'name' and a.key = rec.nk;
+      -- same name but a different known phone: a different person until staff merge them
+      if v_cid is not null and cardinality(rec.phones) > 0
+         and exists (select 1 from public.crm_customer_aliases a where a.customer_id = v_cid and a.kind = 'phone') then
+        v_cid := null;
+      end if;
+    end if;
+    if v_cid is null then
+      insert into public.crm_customers(display_name, channel)
+      values (rec.customer_name, rec.channel) returning id into v_cid;
+      v_new := v_new + 1;
+    end if;
+    if rec.nk is not null then
+      insert into public.crm_customer_aliases(customer_id, kind, key) values (v_cid, 'name', rec.nk) on conflict do nothing;
+    end if;
+    update public.crm_orders set customer_id = v_cid where id = rec.id;
+  end loop;
+
+  -- Phones and addresses from the sheet fill blanks only; what staff typed stays.
+  insert into public.crm_customer_aliases(customer_id, kind, key)
+  select distinct o.customer_id, 'phone', pk.key
+    from public.crm_orders o, unnest(public.crm_phone_keys(o.sheet_phone)) as pk(key)
+   where o.source = p_source and o.customer_id is not null
+  on conflict do nothing;
+
+  update public.crm_customers c
+     set phone = coalesce(c.phone, x.phone),
+         address = coalesce(c.address, x.address),
+         channel = coalesce(c.channel, x.channel)
+    from (
+      select o.customer_id,
+             (array_agg(public.crm_phone_display((public.crm_phone_keys(o.sheet_phone))[1])
+                order by o.order_date desc, o.sheet_no desc)
+                filter (where cardinality(public.crm_phone_keys(o.sheet_phone)) > 0))[1] as phone,
+             (array_agg(o.sheet_address order by o.order_date desc, o.sheet_no desc)
+                filter (where o.sheet_address is not null))[1] as address,
+             (array_agg(o.channel order by o.order_date desc) filter (where o.channel is not null))[1] as channel
+        from public.crm_orders o
+       where o.customer_id is not null
+       group by o.customer_id
+    ) x
+   where x.customer_id = c.id
+     and ((c.phone is null and x.phone is not null)
+       or (c.address is null and x.address is not null)
+       or (c.channel is null and x.channel is not null));
+
+  -- A customer who signs up in the app with the same phone is linked to their file.
+  update public.crm_customers c
+     set user_id = p.user_id
+    from public.profiles p, public.crm_customer_aliases a
+   where c.user_id is null and a.customer_id = c.id and a.kind = 'phone'
+     and a.key = any(public.crm_phone_keys(p.phone))
+     and not exists (select 1 from public.crm_customers c2 where c2.user_id = p.user_id);
+
+  perform set_config('crm.applying', '', true);
+  return jsonb_build_object('source', p_source, 'orders', v_orders, 'items', v_items,
+                            'new_customers', v_new, 'removed_orders', v_removed);
+end $$;
+revoke all on function public.crm_apply_sheet(text, text) from public;
+grant execute on function public.crm_apply_sheet(text, text) to anon, authenticated;
+
+
+create or replace view public.crm_store_stats with (security_invoker = true) as
+select coalesce(i.store_host, 'unknown') as store_host,
+       count(*) as items,
+       count(distinct i.order_id) as orders,
+       count(distinct o.customer_id) as customers,
+       coalesce(sum(i.price * coalesce(i.qty, 1)) filter (where i.currency = 'USD'), 0) as total_usd,
+       coalesce(sum(i.price * coalesce(i.qty, 1)) filter (where i.currency = 'IQD'), 0) as total_iqd
+  from public.crm_order_items i
+  join public.crm_orders o on o.id = i.order_id
+ where i.status <> 'cancelled'
+ group by 1;
+
+
+revoke all on public.crm_store_stats from anon;
+
+select public.crm_apply_sheet('orders'), public.crm_apply_sheet('alibaba');

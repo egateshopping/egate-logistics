@@ -7,9 +7,11 @@
  *
  * Setup, once, from an account that can edit the sheet:
  *   1. Extensions > Apps Script, paste this file, save.
- *   2. Project settings > Script properties: add EGATE_SYNC_TOKEN with the token from
- *      select public.crm_create_ingest_token('sheet sync');   (run in the Supabase SQL editor)
- *   3. Run installTrigger once and accept the permissions.
+ *   2. Run setupToken and accept the permissions. It makes a private token, keeps it in this
+ *      script's properties, and logs only its fingerprint (SHA-256).
+ *   3. In the Supabase SQL editor register the fingerprint:
+ *        insert into public.crm_ingest_tokens(label, token_hash) values ('sheet sync', '<fingerprint>');
+ *   4. Run installTrigger.
  */
 const SUPABASE_URL = 'https://bmyrmlsqlxdmpiznjqbb.supabase.co';
 const PUBLISHABLE_KEY = 'sb_publishable_zBiXqly3R_cgYe3M4oYc3w_O0YqSwJ0';
@@ -56,6 +58,18 @@ function rpc_(name, body) {
   });
   if (res.getResponseCode() >= 300) throw new Error(name + ' failed: ' + res.getResponseCode() + ' ' + res.getContentText());
   return JSON.parse(res.getContentText());
+}
+
+function setupToken() {
+  const props = PropertiesService.getScriptProperties();
+  let token = props.getProperty('EGATE_SYNC_TOKEN');
+  if (!token) {
+    token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    props.setProperty('EGATE_SYNC_TOKEN', token);
+  }
+  const hex = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token, Utilities.Charset.UTF_8)
+    .map((b) => ('0' + (b & 0xff).toString(16)).slice(-2)).join('');
+  console.log('Fingerprint: ' + hex.match(/.{8}/g).join(' '));
 }
 
 function installTrigger() {
