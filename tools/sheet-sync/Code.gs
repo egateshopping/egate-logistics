@@ -5,8 +5,9 @@
  * customers and orders. Payment, delivery and customer details that staff enter in the app
  * are never overwritten by this sync.
  *
- * Setup, once, from an account that can edit the sheet:
- *   1. Extensions > Apps Script, paste this file, save.
+ * Setup, once, as a standalone project of an account that can open the sheet
+ * (script.google.com > New project), so the account is the script's own developer:
+ *   1. Paste this file, save.
  *   2. Run setupToken and accept the permissions. It makes a private token, keeps it in this
  *      script's properties, and logs only its fingerprint (SHA-256).
  *   3. In the Supabase SQL editor register the fingerprint:
@@ -15,6 +16,7 @@
  */
 const SUPABASE_URL = 'https://bmyrmlsqlxdmpiznjqbb.supabase.co';
 const PUBLISHABLE_KEY = 'sb_publishable_zBiXqly3R_cgYe3M4oYc3w_O0YqSwJ0';
+const SHEET_ID = '1IMChG1u1KWLWjDyTE7kT7D35xz05jPifI5cp9bDvKto'; // Egate Customers Orders
 const TABS = { orders: 'Orders', alibaba: 'Ali Baba' };
 const FIRST_DATA_ROW = 6;
 const STATUS_COLUMN = 10; // J
@@ -22,7 +24,7 @@ const STATUS_COLUMN = 10; // J
 function syncEgate() {
   const token = PropertiesService.getScriptProperties().getProperty('EGATE_SYNC_TOKEN');
   if (!token) throw new Error('Add EGATE_SYNC_TOKEN under Project settings > Script properties.');
-  const ss = SpreadsheetApp.getActive();
+  const ss = SpreadsheetApp.openById(SHEET_ID);
   const report = [];
   Object.keys(TABS).forEach((source) => {
     const sh = ss.getSheetByName(TABS[source]);
