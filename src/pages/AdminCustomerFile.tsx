@@ -10,15 +10,19 @@ import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { toast } from 'sonner';
-import { CrmItem, CrmOrder, CustomerStats, L, PaymentMode, crm, fetchAll, money, num, segmentClass, statusClass, tr } from '@/lib/crm';
+import { CrmItem, CrmOrder, CustomerStats, L, OrderProfit, PaymentMode, crm, fetchAll, money, num, segmentClass, statusClass, tr } from '@/lib/crm';
 
 const field = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm';
 
 // Payment and delivery for one order. What staff save here is never overwritten by the sheet sync.
-export function OrderCard({ o, items, ar, onSaved, showCustomer }: {
-  o: CrmOrder; items: CrmItem[]; ar: boolean; onSaved?: () => void; showCustomer?: boolean;
+export function OrderCard({ o, items, ar, onSaved, showCustomer, profit }: {
+  o: CrmOrder; items: CrmItem[]; ar: boolean; onSaved?: () => void; showCustomer?: boolean; profit?: OrderProfit;
 }) {
   const [open, setOpen] = useState(false);
+  // what we paid the store for each line, and US shipping to our warehouse; empty = use the sheet / store rule
+  const [costs, setCosts] = useState<Record<string, { cost: string; dom: string }>>(() =>
+    Object.fromEntries(items.map((i) => [i.id, { cost: i.cost_line_usd === null ? '' : String(i.cost_line_usd), dom: i.domestic_usd === null ? '' : String(i.domestic_usd) }])));
+  const [fx, setFx] = useState(o.fx_rate ? String(o.fx_rate) : '');
   const [mode, setMode] = useState<PaymentMode | ''>(o.payment_mode ?? '');
   const [dep, setDep] = useState(o.deposit_amount === null ? '' : String(o.deposit_amount));
   const [depCur, setDepCur] = useState<'IQD' | 'USD'>(o.deposit_currency ?? (o.total_iqd > 0 ? 'IQD' : 'USD'));
@@ -35,9 +39,16 @@ export function OrderCard({ o, items, ar, onSaved, showCustomer }: {
   const n = (v: string) => (v.trim() === '' ? null : Number(v.replace(/,/g, '')));
 
   const save = async () => {
-    const d = n(dep), b = n(bal);
-    if ((d !== null && (!Number.isFinite(d) || d < 0)) || (b !== null && (!Number.isFinite(b) || b < 0))) { toast.error(ar ? 'راجع المبالغ' : 'Check the amounts'); return; }
+    const d = n(dep), b = n(bal), f = n(fx);
+    const lineVals = items.map((i) => ({ i, c: n(costs[i.id]?.cost ?? ''), m: n(costs[i.id]?.dom ?? '') }));
+    const bad = (v: number | null) => v !== null && (!Number.isFinite(v) || v < 0);
+    if (bad(d) || bad(b) || bad(f) || lineVals.some((x) => bad(x.c) || bad(x.m))) { toast.error(ar ? 'راجع المبالغ' : 'Check the amounts'); return; }
     setSaving(true);
+    for (const x of lineVals) {
+      if (x.c === x.i.cost_line_usd && x.m === x.i.domestic_usd) continue;
+      const { error: e } = await crm.from('crm_order_items').update({ cost_line_usd: x.c, domestic_usd: x.m }).eq('id', x.i.id);
+      if (e) { setSaving(false); toast.error(e.message); return; }
+    }
     const { error } = await crm.from('crm_orders').update({
       payment_mode: mode || null,
       deposit_amount: mode === 'deposit' ? d : null,
@@ -51,6 +62,7 @@ export function OrderCard({ o, items, ar, onSaved, showCustomer }: {
       delivered_to: delivered ? (to || null) : null,
       delivered_by: delivered ? (by || null) : null,
       delivery_note: delNote || null,
+      ...(f !== null ? { fx_rate: f } : {}),
     }).eq('id', o.id);
     setSaving(false);
     if (error) { toast.error(error.message); return; }
@@ -73,6 +85,9 @@ export function OrderCard({ o, items, ar, onSaved, showCustomer }: {
         <span className="hidden truncate text-xs text-muted-foreground sm:inline" dir="ltr">{[...new Set(items.map((i) => i.store_host).filter(Boolean))].slice(0, 3).join(' · ')}</span>
         <span className="ms-auto text-sm font-medium tabular-nums">{money(o.total_usd, o.total_iqd)}</span>
         {due && <span className="inline-flex items-center gap-1 text-xs text-red-700"><Wallet className="h-3 w-3" />{ar ? 'المتبقي' : 'Due'} {due}</span>}
+        {profit && o.status !== 'cancelled' && (profit.profit_usd !== null
+          ? <span className={`text-xs tabular-nums ${profit.profit_usd >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{ar ? 'الربح' : 'Profit'} ${num(profit.profit_usd, 2)}</span>
+          : <span className="text-xs text-amber-700">{ar ? 'تكلفة ناقصة' : 'Cost missing'}</span>)}
         <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
@@ -105,11 +120,34 @@ export function OrderCard({ o, items, ar, onSaved, showCustomer }: {
                     {asWritten && <span className="block text-[11px] text-amber-700">{i.price_basis === 'line' ? (ar ? 'المبلغ للسطر كاملاً' : 'amount is for the whole line') : (ar ? 'قُرئ كمبلغ للسطر كاملاً، راجعه' : 'read as the whole line, check it')}</span>}
                   </span>
                   <span className={`rounded-full px-2 py-0.5 text-xs ${statusClass[i.status] ?? statusClass.none}`}>{tr(L.status[i.status], ar)}</span>
+                  {i.status !== 'cancelled' && (
+                    <div className="grid w-full grid-cols-2 gap-2 sm:ms-8 sm:w-auto sm:min-w-[340px]">
+                      <label className="space-y-1 text-xs text-muted-foreground">{ar ? 'المدفوع للمتجر عن السطر $' : 'Paid to the store, line $'}
+                        <Input inputMode="decimal" className="h-9" value={costs[i.id]?.cost ?? ''}
+                          placeholder={i.cost_sheet_line_usd !== null ? `${num(i.cost_sheet_line_usd, 2)} ${ar ? 'من الشيت' : 'from sheet'}` : (ar ? 'غير مسجل' : 'not recorded')}
+                          onChange={(e) => setCosts({ ...costs, [i.id]: { ...costs[i.id], cost: e.target.value } })} /></label>
+                      <label className="space-y-1 text-xs text-muted-foreground">{ar ? 'الشحن الداخلي الفعلي $' : 'Actual US shipping $'}
+                        <Input inputMode="decimal" className="h-9" value={costs[i.id]?.dom ?? ''} placeholder={ar ? 'حسب قاعدة المتجر' : 'store rule'}
+                          onChange={(e) => setCosts({ ...costs, [i.id]: { ...costs[i.id], dom: e.target.value } })} /></label>
+                    </div>
+                  )}
                 </div>
               );
             })}
             {o.sheet_notes && <p className="whitespace-pre-line rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">{o.sheet_notes}</p>}
           </div>
+
+          {profit && o.status !== 'cancelled' && (
+            <div className="grid grid-cols-2 gap-2 rounded-lg border border-border p-3 text-sm sm:grid-cols-5">
+              <div><p className="text-xs text-muted-foreground">{ar ? 'المبيع بالدولار' : 'Sold, $'}</p><p className="tabular-nums">${num(profit.revenue_usd, 2)}</p></div>
+              <div><p className="text-xs text-muted-foreground">{ar ? 'سعر الشراء' : 'Purchase'}</p><p className="tabular-nums">{profit.cost_usd === null ? '—' : `$${num(profit.cost_usd, 2)}`}{profit.items_missing_cost > 0 ? <span className="text-xs text-amber-700"> · {profit.items_missing_cost} {ar ? 'بلا سعر' : 'no cost'}</span> : null}</p></div>
+              <div><p className="text-xs text-muted-foreground">{ar ? 'الشحن الداخلي' : 'US shipping'}</p><p className="tabular-nums">${num(profit.domestic_usd, 2)}{profit.domestic_estimated_usd > 0 ? <span className="text-xs text-muted-foreground"> · {ar ? 'تقديري' : 'est.'} ${num(profit.domestic_estimated_usd, 2)}</span> : null}</p></div>
+              <div><p className="text-xs text-muted-foreground">{ar ? 'الربح قبل الشحن الدولي' : 'Profit before air freight'}</p>
+                <p className={`font-semibold tabular-nums ${(profit.profit_usd ?? 0) >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{profit.profit_usd === null ? '—' : `$${num(profit.profit_usd, 2)}`}</p></div>
+              {o.total_iqd > 0 && <label className="text-xs text-muted-foreground">{ar ? 'سعر الصرف للطلب' : 'Order rate'}
+                <Input inputMode="decimal" className="mt-1 h-8" value={fx} placeholder={String(profit.fx_rate ?? '')} onChange={(e) => setFx(e.target.value)} /></label>}
+            </div>
+          )}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="space-y-3 rounded-lg border border-border p-3">
@@ -169,6 +207,7 @@ export default function AdminCustomerFile() {
   const [orders, setOrders] = useState<CrmOrder[]>([]);
   const [items, setItems] = useState<CrmItem[]>([]);
   const [phones, setPhones] = useState<string[]>([]);
+  const [profits, setProfits] = useState<Record<string, OrderProfit>>({});
   const [form, setForm] = useState({ display_name: '', phone: '', city: '', address: '', channel: '', notes: '' });
   const [saving, setSaving] = useState(false);
   const [missing, setMissing] = useState(false);
@@ -182,6 +221,8 @@ export default function AdminCustomerFile() {
     const os = await fetchAll<CrmOrder>('crm_order_money', '*', (q) => q.eq('customer_id', id).order('order_date', { ascending: false }).order('sheet_no', { ascending: false }));
     setOrders(os);
     setItems(os.length ? await fetchAll<CrmItem>('crm_order_items', '*', (q) => q.in('order_id', os.map((o) => o.id)).order('sheet_no')) : []);
+    const pr = await fetchAll<OrderProfit>('crm_order_profit', '*', (q) => q.eq('customer_id', id));
+    setProfits(Object.fromEntries(pr.map((p) => [p.order_id, p])));
     const { data: al } = await crm.from('crm_customer_aliases').select('key').eq('customer_id', id).eq('kind', 'phone');
     setPhones((al ?? []).map((a: { key: string }) => (/^7\d{9}$/.test(a.key) ? `0${a.key}` : a.key)));
   };
@@ -239,7 +280,8 @@ export default function AdminCustomerFile() {
     >
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         {stat(ar ? 'الطلبات' : 'Orders', num(c.orders), c.cancelled_orders ? `${num(c.cancelled_orders)} ${ar ? 'ملغى' : 'cancelled'}` : undefined)}
-        {stat(ar ? 'القطع' : 'Items', num(c.items))}
+        {stat(ar ? 'الربح قبل الشحن الدولي' : 'Profit before air freight', c.profit_usd === null ? '—' : `$${num(c.profit_usd, 2)}`,
+          `${num(c.items)} ${ar ? 'قطعة' : 'items'}${c.orders_missing_cost ? ` · ${num(c.orders_missing_cost)} ${ar ? 'طلب بلا سعر شراء' : 'orders without cost'}` : ''}`)}
         {stat(ar ? 'الإجمالي' : 'Total', money(c.total_usd, c.total_iqd), [c.avg_usd ? `${ar ? 'متوسط' : 'avg'} $${num(c.avg_usd, 2)}` : '', c.avg_iqd ? `${ar ? 'متوسط' : 'avg'} ${num(c.avg_iqd)} IQD` : ''].filter(Boolean).join(' · '))}
         {stat(ar ? 'المتبقي عليه' : 'Owing', c.due_iqd || c.due_usd ? money(c.due_usd, c.due_iqd) : (ar ? 'لا شيء' : 'Nothing'), c.last_order ? `${ar ? 'آخر طلب' : 'last order'} ${c.last_order}` : undefined)}
       </div>
@@ -278,7 +320,7 @@ export default function AdminCustomerFile() {
 
       <h2 className="mb-3 text-lg font-semibold">{ar ? 'الطلبات' : 'Orders'} <span className="text-sm font-normal text-muted-foreground">{num(orders.length)}</span></h2>
       <div className="space-y-2">
-        {orders.map((o) => <OrderCard key={o.id} o={o} items={items.filter((i) => i.order_id === o.id)} ar={ar} onSaved={load} />)}
+        {orders.map((o) => <OrderCard key={o.id + (o.fx_rate ?? '') + items.length} o={o} items={items.filter((i) => i.order_id === o.id)} ar={ar} onSaved={load} profit={profits[o.id]} />)}
       </div>
     </StaffShell>
   );

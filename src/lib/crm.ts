@@ -10,6 +10,12 @@ export type CustomerStats = {
   orders: number; cancelled_orders: number; items: number; total_usd: number; total_iqd: number;
   first_order: string | null; last_order: string | null; avg_usd: number | null; avg_iqd: number | null;
   due_iqd: number; due_usd: number; segment: Segment; missing_phone: boolean; missing_address: boolean;
+  profit_usd: number | null; orders_missing_cost: number;
+};
+
+export type OrderProfit = {
+  order_id: string; fx_rate: number | null; revenue_usd: number | null; cost_usd: number | null; domestic_usd: number;
+  domestic_estimated_usd: number; items_missing_cost: number; profit_usd: number | null;
 };
 
 export type CrmOrder = {
@@ -23,11 +29,11 @@ export type CrmOrder = {
   deposit_method: 'cash' | 'transfer' | 'wallet' | 'other' | null; balance_due: number | null;
   paid_in_full: boolean; paid_at: string | null; payment_note: string | null;
   delivered_at: string | null; delivered_to: string | null; delivered_by: string | null; delivery_note: string | null;
-  due_iqd?: number | null; due_usd?: number | null;
+  due_iqd?: number | null; due_usd?: number | null; fx_rate?: number | null;
 };
 
 export type CrmItem = {
-  id: string; order_id: string; sheet_no: number | null; qty: number | null; price: number | null; line_total: number | null; price_basis: 'unit' | 'line' | 'line_guessed'; currency: 'USD' | 'IQD' | null;
+  id: string; order_id: string; sheet_no: number | null; qty: number | null; price: number | null; line_total: number | null; cost_sheet_line_usd: number | null; cost_line_usd: number | null; domestic_usd: number | null; price_basis: 'unit' | 'line' | 'line_guessed'; currency: 'USD' | 'IQD' | null;
   status: string; link: string | null; store_host: string | null; product_name: string | null; product_price: string | null;
   specs: string | null; notes: string | null; extra: string | null; vendor_order_no: string | null;
 };

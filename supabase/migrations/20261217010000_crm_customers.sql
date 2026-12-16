@@ -226,6 +226,7 @@ create table if not exists public.crm_orders (
     check (status in ('none', 'pending', 'purchased', 'problem', 'cancelled', 'other')),
   sheet_notes text,
   shipping_method text,
+  fx_rate numeric(12,4),
   -- payment: cod = paid in full on delivery, deposit = part paid up front, prepaid = paid in full up front
   payment_mode text check (payment_mode in ('cod', 'deposit', 'prepaid')),
   payment_source text check (payment_source in ('sheet', 'staff')),
@@ -257,6 +258,9 @@ create table if not exists public.crm_order_items (
   qty int,
   price numeric(14,2),
   line_total numeric(14,2),
+  cost_sheet_line_usd numeric(14,2),
+  cost_line_usd numeric(14,2),
+  domestic_usd numeric(14,2),
   price_basis text not null default 'unit' check (price_basis in ('unit', 'line', 'line_guessed')),
   currency text check (currency in ('USD', 'IQD')),
   currency_guessed boolean not null default false,
@@ -532,6 +536,17 @@ begin
            when c.qty >= 5 and c.pp > 0 and c.price > 5 * c.pp * case when c.marked = 'IQD' or (c.marked is null and c.price >= 1000) then v_rate else 1 end then 'line_guessed'
            else 'unit'
          end as price_basis,
+         -- Product Price (column P) is what the store charges; the line cost is that times the quantity,
+         -- unless the line was written as a whole and the per-piece reading would cost more than it sold for.
+         case
+           when c.pp_usd is null or c.pp_usd = 0 then null
+           when coalesce(c.qty, 1) <= 1 then c.pp_usd
+           when p_source <> 'alibaba' and c.qty < 50 and not (c.qty >= 5 and c.price > 5 * c.pp * case when c.marked = 'IQD' or (c.marked is null and c.price >= 1000) then v_rate else 1 end)
+             then c.pp_usd * c.qty
+           when c.pp_usd * c.qty <= c.price / case when c.marked = 'IQD' or (c.marked is null and c.price >= 1000) then v_rate else 1 end
+             then c.pp_usd * c.qty
+           else c.pp_usd
+         end as cost_sheet_line_usd,
          public.crm_status_from_bg(g.bg) as status,
          lower(coalesce(
            -- a link shared through Facebook carries the store address inside it
@@ -540,7 +555,12 @@ begin
     from grouped g
     cross join lateral (select public.crm_amount(g.price_raw) as price, public.crm_currency(g.cur_raw) as marked,
                                nullif(regexp_replace(public.crm_digits(g.qty_raw), '[^0-9]', '', 'g'), '')::int as qty,
-                               public.crm_amount(g.product_price) as pp) c;
+                               public.crm_amount(g.product_price) as pp,
+                               case
+                                 when public.crm_amount(g.product_price) is null then null
+                                 when g.product_price ~ '\$' or public.crm_amount(g.product_price) < 1000 then public.crm_amount(g.product_price)
+                                 else round(public.crm_amount(g.product_price) / v_rate, 2)
+                               end as pp_usd) c;
 
   drop table if exists _crm_heads;
   create temp table _crm_heads on commit drop as
@@ -613,12 +633,12 @@ begin
   insert into public.crm_orders as o (
     source, sheet_no, order_date, date_guessed, customer_name, channel, sheet_phone, sheet_address,
     total_usd, total_iqd, currency_guessed, item_count, qty_total, status, sheet_notes, shipping_method,
-    payment_mode, payment_source, deposit_amount, deposit_currency, balance_due)
+    payment_mode, payment_source, deposit_amount, deposit_currency, balance_due, fx_rate)
   select p_source, h.head_no, h.order_date, h.date_missing, h.customer_name, h.channel, h.phone_raw, h.address_raw,
          h.total_usd, h.total_iqd, h.currency_guessed, h.item_count, h.qty_total, h.status, h.notes_all, h.shipping_method,
          h.mode, case when h.mode is not null then 'sheet' end, h.deposit,
          h.dep_currency,
-         h.balance
+         h.balance, v_rate
     from _crm_heads h
   on conflict (source, sheet_no) do update set
     order_date = excluded.order_date,
@@ -635,6 +655,7 @@ begin
     status = excluded.status,
     sheet_notes = excluded.sheet_notes,
     shipping_method = excluded.shipping_method,
+    fx_rate = coalesce(o.fx_rate, excluded.fx_rate),
     payment_mode = case when o.payment_source = 'staff' then o.payment_mode else excluded.payment_mode end,
     payment_source = case when o.payment_source = 'staff' then o.payment_source else excluded.payment_source end,
     deposit_amount = case when o.payment_source = 'staff' then o.deposit_amount else excluded.deposit_amount end,
@@ -649,15 +670,15 @@ begin
   get diagnostics v_orders = row_count;
 
   insert into public.crm_order_items as i (
-    order_id, source, sheet_no, qty, price, line_total, price_basis, currency, currency_guessed, status, link, store_host,
+    order_id, source, sheet_no, qty, price, line_total, price_basis, cost_sheet_line_usd, currency, currency_guessed, status, link, store_host,
     product_name, product_price, specs, notes, extra, vendor_order_no, updated_at)
-  select o.id, p_source, r.sheet_no, r.qty, r.price, r.line_total, r.price_basis, r.currency, r.currency_guessed, r.status, r.link, r.host,
+  select o.id, p_source, r.sheet_no, r.qty, r.price, r.line_total, r.price_basis, r.cost_sheet_line_usd, r.currency, r.currency_guessed, r.status, r.link, r.host,
          r.product_name, r.product_price, r.specs, r.notes, r.extra_raw, r.vendor_order_no, now()
     from _crm_rows r
     join public.crm_orders o on o.source = p_source and o.sheet_no = r.head_no
   on conflict (source, sheet_no) do update set
     order_id = excluded.order_id, qty = excluded.qty, price = excluded.price, line_total = excluded.line_total,
-    price_basis = excluded.price_basis, currency = excluded.currency,
+    price_basis = excluded.price_basis, cost_sheet_line_usd = excluded.cost_sheet_line_usd, currency = excluded.currency,
     currency_guessed = excluded.currency_guessed, status = excluded.status, link = excluded.link,
     store_host = excluded.store_host, product_name = excluded.product_name,
     product_price = excluded.product_price, specs = excluded.specs, notes = excluded.notes,
@@ -794,6 +815,55 @@ select o.*,
        end as due_usd
   from public.crm_orders o;
 
+
+-- ------------------------------------------------------------------ profit
+-- Gross margin before international freight and customs: what the customer pays, less what the
+-- store charged and US shipping to our warehouse. Dinars convert at the order's rate.
+-- US shipping: what staff entered for a store in the order; otherwise the same store rule the
+-- website quote uses (fee under the free-shipping threshold), marked as an estimate.
+create or replace view public.crm_order_profit with (security_invoker = true) as
+with it as (
+  select i.order_id, coalesce(i.store_host, '') as store_host,
+         coalesce(i.cost_line_usd, i.cost_sheet_line_usd) as cost,
+         i.domestic_usd
+    from public.crm_order_items i
+   where i.status <> 'cancelled'
+), st as (
+  select it.order_id, it.store_host,
+         sum(it.cost) as store_cost, count(*) as n, count(it.cost) as n_cost,
+         sum(it.domestic_usd) as dom_entered, bool_or(it.domestic_usd is not null) as has_dom
+    from it group by 1, 2
+), st2 as (
+  select st.*,
+         case
+           when st.has_dom then st.dom_entered
+           when r.host is not null and r.fee_usd is null and r.free_over_usd is null then 0  -- set by each listing (eBay)
+           when coalesce(r.free_over_usd, case when r.host is null then d.free_over_usd end) is not null
+                and coalesce(st.store_cost, 0) >= coalesce(r.free_over_usd, d.free_over_usd) then 0
+           else coalesce(r.fee_usd, d.fee_usd, 0)
+         end as dom,
+         not st.has_dom as dom_estimated
+    from st
+    left join public.store_shipping r on r.host = st.store_host
+    left join public.store_shipping d on d.host = '*'
+), agg as (
+  select order_id, sum(store_cost) as cost_usd, sum(n) as n, sum(n_cost) as n_cost,
+         sum(dom) as domestic_usd, sum(dom) filter (where dom_estimated) as domestic_estimated_usd
+    from st2 group by 1
+)
+select o.id as order_id, o.customer_id, o.order_date, o.status,
+       coalesce(o.fx_rate, (select usd_rate from public.countries where code = 'IQ')) as fx_rate,
+       round(o.total_usd + o.total_iqd / nullif(coalesce(o.fx_rate, (select usd_rate from public.countries where code = 'IQ')), 0), 2) as revenue_usd,
+       round(a.cost_usd, 2) as cost_usd,
+       round(coalesce(a.domestic_usd, 0), 2) as domestic_usd,
+       round(coalesce(a.domestic_estimated_usd, 0), 2) as domestic_estimated_usd,
+       coalesce(a.n, 0) - coalesce(a.n_cost, 0) as items_missing_cost,
+       case when o.status = 'cancelled' or coalesce(a.n, 0) = 0 or a.n_cost < a.n then null
+            else round(o.total_usd + o.total_iqd / nullif(coalesce(o.fx_rate, (select usd_rate from public.countries where code = 'IQ')), 0)
+                       - a.cost_usd - coalesce(a.domestic_usd, 0), 2) end as profit_usd
+  from public.crm_orders o
+  left join agg a on a.order_id = o.id;
+
 create or replace view public.crm_customer_stats with (security_invoker = true) as
 select c.id, c.code, c.display_name, c.phone, c.address, c.city, c.channel, c.user_id, c.notes, c.created_at,
        coalesce(s.orders, 0) as orders,
@@ -814,7 +884,9 @@ select c.id, c.code, c.display_name, c.phone, c.address, c.city, c.channel, c.us
          else 'active'
        end as segment,
        (c.phone is null) as missing_phone,
-       (c.address is null and c.city is null) as missing_address
+       (c.address is null and c.city is null) as missing_address,
+       p.profit_usd,
+       coalesce(p.orders_missing_cost, 0) as orders_missing_cost
   from public.crm_customers c
   left join (
     select m.customer_id,
@@ -832,7 +904,12 @@ select c.id, c.code, c.display_name, c.phone, c.address, c.city, c.channel, c.us
       from public.crm_order_money m
      where m.customer_id is not null
      group by m.customer_id
-  ) s on s.customer_id = c.id;
+  ) s on s.customer_id = c.id
+  left join (
+    select customer_id, sum(profit_usd) as profit_usd,
+           count(*) filter (where status <> 'cancelled' and profit_usd is null) as orders_missing_cost
+      from public.crm_order_profit where customer_id is not null group by 1
+  ) p on p.customer_id = c.id;
 
 create or replace view public.crm_monthly with (security_invoker = true) as
 with firsts as (
@@ -850,9 +927,14 @@ select date_trunc('month', o.order_date)::date as month,
        coalesce(sum(o.total_usd) filter (where o.status <> 'cancelled'), 0) as total_usd,
        coalesce(sum(o.total_iqd) filter (where o.status <> 'cancelled'), 0) as total_iqd,
        count(*) filter (where o.status <> 'cancelled' and o.channel = 'facebook') as facebook,
-       count(*) filter (where o.status <> 'cancelled' and o.channel = 'whatsapp') as whatsapp
+       count(*) filter (where o.status <> 'cancelled' and o.channel = 'whatsapp') as whatsapp,
+       coalesce(sum(p.revenue_usd) filter (where p.profit_usd is not null), 0) as revenue_known_usd,
+       coalesce(sum(p.profit_usd), 0) as profit_usd,
+       coalesce(sum(p.domestic_usd) filter (where p.profit_usd is not null), 0) as domestic_usd,
+       count(*) filter (where o.status <> 'cancelled' and p.profit_usd is null) as orders_missing_cost
   from public.crm_orders o
   left join firsts f on f.customer_id = o.customer_id
+  left join public.crm_order_profit p on p.order_id = o.id
  where o.order_date is not null
  group by 1;
 
@@ -886,5 +968,5 @@ select a.id as a_id, a.code as a_code, a.display_name as a_name, a.phone as a_ph
                               or replace(a.nk, ' ', '') = replace(b.nk, ' ', ''))
  where not exists (select 1 from public.crm_not_duplicates n where n.a = a.id and n.b = b.id);
 
-revoke all on public.crm_order_money, public.crm_customer_stats, public.crm_monthly,
+revoke all on public.crm_order_money, public.crm_order_profit, public.crm_customer_stats, public.crm_monthly,
   public.crm_store_stats, public.crm_duplicate_candidates from anon;

@@ -5,10 +5,10 @@ import { StaffShell, StaffLoading } from '@/components/staff/StaffShell';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { CrmItem, CrmOrder, crm, fetchAll, money, num } from '@/lib/crm';
+import { CrmItem, CrmOrder, OrderProfit, crm, fetchAll, money, num } from '@/lib/crm';
 import { OrderCard } from '@/pages/AdminCustomerFile';
 
-type Month = { month: string; orders: number; cancelled: number; customers: number; new_customers: number; items: number; total_usd: number; total_iqd: number; facebook: number; whatsapp: number };
+type Month = { month: string; orders: number; cancelled: number; customers: number; new_customers: number; items: number; total_usd: number; total_iqd: number; facebook: number; whatsapp: number; revenue_known_usd: number; profit_usd: number; domestic_usd: number; orders_missing_cost: number };
 type Store = { store_host: string; items: number; orders: number; customers: number; total_usd: number; total_iqd: number };
 type Tab = 'followup' | 'months' | 'stores';
 type Queue = 'owing' | 'undelivered' | 'nopay';
@@ -24,6 +24,7 @@ export default function AdminReports() {
   const [stores, setStores] = useState<Store[]>([]);
   const [orders, setOrders] = useState<CrmOrder[]>([]);
   const [items, setItems] = useState<CrmItem[]>([]);
+  const [profits, setProfits] = useState<Record<string, OrderProfit>>({});
 
   const loadOrders = async () => {
     const os = await fetchAll<CrmOrder>('crm_order_money', '*', (q) => q.gte('order_date', since).neq('status', 'cancelled').order('order_date', { ascending: false }));
@@ -32,6 +33,9 @@ export default function AdminReports() {
     const its: CrmItem[] = [];
     for (let i = 0; i < ids.length; i += 200) its.push(...await fetchAll<CrmItem>('crm_order_items', '*', (q) => q.in('order_id', ids.slice(i, i + 200))));
     setItems(its);
+    const pr: OrderProfit[] = [];
+    for (let i = 0; i < ids.length; i += 200) pr.push(...await fetchAll<OrderProfit>('crm_order_profit', '*', (q) => q.in('order_id', ids.slice(i, i + 200))));
+    setProfits(Object.fromEntries(pr.map((p) => [p.order_id, p])));
   };
 
   useEffect(() => {
@@ -94,7 +98,7 @@ export default function AdminReports() {
         <div className="space-y-2">
           {queues[queue].slice(0, 150).map((o) => (
             <div key={o.id}>
-              <OrderCard o={o} items={items.filter((i) => i.order_id === o.id)} ar={ar} onSaved={loadOrders} showCustomer />
+              <OrderCard key={o.id + items.length} o={o} items={items.filter((i) => i.order_id === o.id)} ar={ar} onSaved={loadOrders} showCustomer profit={profits[o.id]} />
               {o.customer_id && <Link to={`/admin/customers/${o.customer_id}`} className="ms-4 text-xs text-primary">{ar ? 'ملف العميل' : 'Customer file'}</Link>}
             </div>
           ))}
@@ -106,7 +110,7 @@ export default function AdminReports() {
         <div className="overflow-x-auto rounded-xl border border-border bg-background">
           <table className="w-full text-sm">
             <thead className="text-xs text-muted-foreground"><tr className="border-b border-border">
-              {[ar ? 'الشهر' : 'Month', ar ? 'الطلبات' : 'Orders', ar ? 'العملاء' : 'Customers', ar ? 'جدد' : 'New', ar ? 'القطع' : 'Items', ar ? 'بالدولار' : 'USD', ar ? 'بالدينار' : 'IQD', ar ? 'فيسبوك' : 'Facebook', ar ? 'واتساب' : 'WhatsApp', ar ? 'ملغى' : 'Cancelled']
+              {[ar ? 'الشهر' : 'Month', ar ? 'الطلبات' : 'Orders', ar ? 'العملاء' : 'Customers', ar ? 'جدد' : 'New', ar ? 'القطع' : 'Items', ar ? 'بالدولار' : 'USD', ar ? 'بالدينار' : 'IQD', ar ? 'الربح $' : 'Profit $', ar ? 'هامش' : 'Margin', ar ? 'بلا سعر شراء' : 'No cost', ar ? 'فيسبوك' : 'Facebook', ar ? 'واتساب' : 'WhatsApp', ar ? 'ملغى' : 'Cancelled']
                 .map((h) => <th key={h} className="px-3 py-2 text-start font-normal">{h}</th>)}
             </tr></thead>
             <tbody>
@@ -115,6 +119,9 @@ export default function AdminReports() {
                   <td className="px-3 py-2">{m.month.slice(0, 7)}</td><td className="px-3 py-2 font-medium">{num(m.orders)}</td>
                   <td className="px-3 py-2">{num(m.customers)}</td><td className="px-3 py-2">{num(m.new_customers)}</td><td className="px-3 py-2">{num(m.items)}</td>
                   <td className="px-3 py-2">${num(m.total_usd)}</td><td className="px-3 py-2">{num(m.total_iqd)}</td>
+                  <td className="px-3 py-2 font-medium text-emerald-700">${num(m.profit_usd)}</td>
+                  <td className="px-3 py-2">{Number(m.revenue_known_usd) > 0 ? `${num((Number(m.profit_usd) / Number(m.revenue_known_usd)) * 100, 1)}%` : '—'}</td>
+                  <td className="px-3 py-2 text-amber-700">{m.orders_missing_cost ? num(m.orders_missing_cost) : ''}</td>
                   <td className="px-3 py-2">{num(m.facebook)}</td><td className="px-3 py-2">{num(m.whatsapp)}</td><td className="px-3 py-2 text-muted-foreground">{num(m.cancelled)}</td>
                 </tr>
               ))}
