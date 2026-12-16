@@ -33,7 +33,9 @@ export type CrmOrder = {
 };
 
 export type CrmItem = {
-  id: string; order_id: string; sheet_no: number | null; qty: number | null; price: number | null; line_total: number | null; cost_sheet_line_usd: number | null; cost_line_usd: number | null; domestic_usd: number | null; price_basis: 'unit' | 'line' | 'line_guessed'; currency: 'USD' | 'IQD' | null;
+  id: string; order_id: string; sheet_no: number | null; qty: number | null; price: number | null; line_total: number | null; cost_sheet_line_usd: number | null; cost_line_usd: number | null; domestic_usd: number | null; domestic_sheet_usd: number | null;
+  us_tracking: string | null; pe_code: string | null; expected_weight_lb: number | null; actual_weight_lb: number | null;
+  arrived_at: string | null; intl_shipment_id: string | null; price_basis: 'unit' | 'line' | 'line_guessed'; currency: 'USD' | 'IQD' | null;
   status: string; link: string | null; store_host: string | null; product_name: string | null; product_price: string | null;
   specs: string | null; notes: string | null; extra: string | null; vendor_order_no: string | null;
 };
@@ -102,3 +104,24 @@ export async function fetchAll<T>(table: string, select = '*', build?: (q: Query
   }
   return out;
 }
+
+export type IntlShipment = {
+  id: string; carrier: 'fedex' | 'dhl' | 'other'; tracking_number: string; shipped_at: string | null; destination: string | null;
+  status: 'preparing' | 'shipped' | 'arrived' | 'delivered'; notes: string | null; manifest_path: string | null; manifest_name: string | null;
+  created_at: string;
+};
+
+export const trackUrl = (carrier: string, n: string) =>
+  carrier === 'fedex' ? `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(n)}`
+    : carrier === 'dhl' ? `https://www.dhl.com/global-en/home/tracking/tracking-express.html?submit=1&tracking-id=${encodeURIComponent(n)}`
+    : null;
+
+// A US tracking number goes to the carrier's own page when its format is clear.
+export const usTrackUrl = (n: string) => {
+  const t = n.replace(/\s+/g, '');
+  if (/^1Z[0-9A-Z]{16}$/i.test(t)) return `https://www.ups.com/track?tracknum=${t}`;
+  if (/^TBA\d+$/i.test(t)) return `https://track.amazon.com/tracking/${t}`;
+  if (/^(94|93|92|95)\d{20}$/.test(t)) return `https://tools.usps.com/go/TrackConfirmAction?tLabels=${t}`;
+  if (/^\d{12}$|^\d{15}$/.test(t)) return `https://www.fedex.com/fedextrack/?trknbr=${t}`;
+  return `https://parcelsapp.com/en/tracking/${encodeURIComponent(t)}`;
+};

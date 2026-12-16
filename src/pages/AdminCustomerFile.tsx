@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, ChevronDown, ExternalLink, Loader2, MessageCircle, PackageCheck, Save, Wallet } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, ExternalLink, Loader2, MessageCircle, PackageCheck, Plane, Save, Wallet } from 'lucide-react';
 import { StaffShell, StaffLoading } from '@/components/staff/StaffShell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,18 +10,25 @@ import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { toast } from 'sonner';
-import { CrmItem, CrmOrder, CustomerStats, L, OrderProfit, PaymentMode, crm, fetchAll, money, num, segmentClass, statusClass, tr } from '@/lib/crm';
+import { CrmItem, CrmOrder, CustomerStats, IntlShipment, L, OrderProfit, PaymentMode, crm, fetchAll, money, num, segmentClass, statusClass, tr, trackUrl, usTrackUrl } from '@/lib/crm';
 
 const field = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm';
 
 // Payment and delivery for one order. What staff save here is never overwritten by the sheet sync.
-export function OrderCard({ o, items, ar, onSaved, showCustomer, profit }: {
+type ItemForm = { cost: string; dom: string; track: string; pe: string; exp: string; act: string; arr: string };
+const itemForm = (i: CrmItem): ItemForm => {
+  const v = (x: number | string | null) => (x === null || x === undefined ? '' : String(x));
+  return { cost: v(i.cost_line_usd), dom: v(i.domestic_usd), track: v(i.us_tracking), pe: v(i.pe_code), exp: v(i.expected_weight_lb), act: v(i.actual_weight_lb), arr: v(i.arrived_at) };
+};
+
+export function OrderCard({ o, items, ar, onSaved, showCustomer, profit, intl }: {
   o: CrmOrder; items: CrmItem[]; ar: boolean; onSaved?: () => void; showCustomer?: boolean; profit?: OrderProfit;
+  intl?: Record<string, IntlShipment>;
 }) {
   const [open, setOpen] = useState(false);
   // what we paid the store for each line, and US shipping to our warehouse; empty = use the sheet / store rule
-  const [costs, setCosts] = useState<Record<string, { cost: string; dom: string }>>(() =>
-    Object.fromEntries(items.map((i) => [i.id, { cost: i.cost_line_usd === null ? '' : String(i.cost_line_usd), dom: i.domestic_usd === null ? '' : String(i.domestic_usd) }])));
+  const [costs, setCosts] = useState<Record<string, ItemForm>>(() => Object.fromEntries(items.map((i) => [i.id, itemForm(i)])));
+  const setF = (id: string, k: keyof ItemForm, v: string) => setCosts((c) => ({ ...c, [id]: { ...c[id], [k]: v } }));
   const [fx, setFx] = useState(o.fx_rate ? String(o.fx_rate) : '');
   const [mode, setMode] = useState<PaymentMode | ''>(o.payment_mode ?? '');
   const [dep, setDep] = useState(o.deposit_amount === null ? '' : String(o.deposit_amount));
@@ -40,13 +47,25 @@ export function OrderCard({ o, items, ar, onSaved, showCustomer, profit }: {
 
   const save = async () => {
     const d = n(dep), b = n(bal), f = n(fx);
-    const lineVals = items.map((i) => ({ i, c: n(costs[i.id]?.cost ?? ''), m: n(costs[i.id]?.dom ?? '') }));
+    const t = (v: string) => (v.trim() === '' ? null : v.trim());
+    const lineVals = items.map((i) => {
+      const fm = costs[i.id] ?? itemForm(i);
+      return { i, row: {
+        cost_line_usd: n(fm.cost), domestic_usd: n(fm.dom), us_tracking: t(fm.track), pe_code: t(fm.pe)?.toUpperCase() ?? null,
+        expected_weight_lb: n(fm.exp), actual_weight_lb: n(fm.act), arrived_at: t(fm.arr),
+      } };
+    });
     const bad = (v: number | null) => v !== null && (!Number.isFinite(v) || v < 0);
-    if (bad(d) || bad(b) || bad(f) || lineVals.some((x) => bad(x.c) || bad(x.m))) { toast.error(ar ? 'راجع المبالغ' : 'Check the amounts'); return; }
+    if (bad(d) || bad(b) || bad(f) || lineVals.some((x) => [x.row.cost_line_usd, x.row.domestic_usd, x.row.expected_weight_lb, x.row.actual_weight_lb].some(bad))) {
+      toast.error(ar ? 'راجع المبالغ والأوزان' : 'Check the amounts and weights'); return;
+    }
     setSaving(true);
     for (const x of lineVals) {
-      if (x.c === x.i.cost_line_usd && x.m === x.i.domestic_usd) continue;
-      const { error: e } = await crm.from('crm_order_items').update({ cost_line_usd: x.c, domestic_usd: x.m }).eq('id', x.i.id);
+      const before = itemForm(x.i), after = costs[x.i.id];
+      if (!after || JSON.stringify(before) === JSON.stringify(after)) continue;
+      // arriving with a weight and no date counts as arriving today
+      const row = { ...x.row, arrived_at: x.row.arrived_at ?? (x.row.actual_weight_lb !== null && x.i.actual_weight_lb === null ? new Date().toISOString().slice(0, 10) : null) };
+      const { error: e } = await crm.from('crm_order_items').update(row).eq('id', x.i.id);
       if (e) { setSaving(false); toast.error(e.message); return; }
     }
     const { error } = await crm.from('crm_orders').update({
@@ -120,17 +139,45 @@ export function OrderCard({ o, items, ar, onSaved, showCustomer, profit }: {
                     {asWritten && <span className="block text-[11px] text-amber-700">{i.price_basis === 'line' ? (ar ? 'المبلغ للسطر كاملاً' : 'amount is for the whole line') : (ar ? 'قُرئ كمبلغ للسطر كاملاً، راجعه' : 'read as the whole line, check it')}</span>}
                   </span>
                   <span className={`rounded-full px-2 py-0.5 text-xs ${statusClass[i.status] ?? statusClass.none}`}>{tr(L.status[i.status], ar)}</span>
-                  {i.status !== 'cancelled' && (
-                    <div className="grid w-full grid-cols-2 gap-2 sm:ms-8 sm:w-auto sm:min-w-[340px]">
-                      <label className="space-y-1 text-xs text-muted-foreground">{ar ? 'المدفوع للمتجر عن السطر $' : 'Paid to the store, line $'}
-                        <Input inputMode="decimal" className="h-9" value={costs[i.id]?.cost ?? ''}
-                          placeholder={i.cost_sheet_line_usd !== null ? `${num(i.cost_sheet_line_usd, 2)} ${ar ? 'من الشيت' : 'from sheet'}` : (ar ? 'غير مسجل' : 'not recorded')}
-                          onChange={(e) => setCosts({ ...costs, [i.id]: { ...costs[i.id], cost: e.target.value } })} /></label>
-                      <label className="space-y-1 text-xs text-muted-foreground">{ar ? 'الشحن الداخلي الفعلي $' : 'Actual US shipping $'}
-                        <Input inputMode="decimal" className="h-9" value={costs[i.id]?.dom ?? ''} placeholder={ar ? 'حسب قاعدة المتجر' : 'store rule'}
-                          onChange={(e) => setCosts({ ...costs, [i.id]: { ...costs[i.id], dom: e.target.value } })} /></label>
-                    </div>
-                  )}
+                  {i.status !== 'cancelled' && (() => {
+                    const fm = costs[i.id] ?? itemForm(i);
+                    const sh = i.intl_shipment_id ? intl?.[i.intl_shipment_id] : undefined;
+                    const exp = Number(fm.exp), act = Number(fm.act);
+                    const diff = fm.exp && fm.act && exp > 0 ? act - exp : null;
+                    return (
+                      <div className="grid w-full gap-2 border-t border-border/60 pt-2 sm:grid-cols-4">
+                        <label className="space-y-1 text-xs text-muted-foreground">{ar ? 'المدفوع للمتجر عن السطر $' : 'Paid to the store, line $'}
+                          <Input inputMode="decimal" className="h-9" value={fm.cost}
+                            placeholder={i.cost_sheet_line_usd !== null ? `${num(i.cost_sheet_line_usd, 2)} ${ar ? 'من الشيت' : 'from sheet'}` : (ar ? 'غير مسجل' : 'not recorded')}
+                            onChange={(e) => setF(i.id, 'cost', e.target.value)} /></label>
+                        <label className="space-y-1 text-xs text-muted-foreground">{ar ? 'الشحن الداخلي الفعلي $' : 'Actual US shipping $'}
+                          <Input inputMode="decimal" className="h-9" value={fm.dom}
+                            placeholder={i.domestic_sheet_usd !== null ? `${num(i.domestic_sheet_usd, 2)} ${ar ? 'من الشيت' : 'from sheet'}` : (ar ? 'حسب قاعدة المتجر' : 'store rule')}
+                            onChange={(e) => setF(i.id, 'dom', e.target.value)} /></label>
+                        <label className="space-y-1 text-xs text-muted-foreground">{ar ? 'رقم التتبع الأمريكي' : 'US tracking'}
+                          <span className="flex gap-1"><Input dir="ltr" className="h-9" value={fm.track} onChange={(e) => setF(i.id, 'track', e.target.value)} />
+                            {fm.track && <a href={usTrackUrl(fm.track)} target="_blank" rel="noreferrer" className="flex items-center text-primary" aria-label={ar ? 'تتبع' : 'Track'}><ExternalLink className="h-4 w-4" /></a>}</span></label>
+                        <label className="space-y-1 text-xs text-muted-foreground">{ar ? 'رمز الطرد في بلانيت إكسبريس' : 'Planet Express code'}
+                          <Input dir="ltr" className="h-9 uppercase" value={fm.pe} onChange={(e) => setF(i.id, 'pe', e.target.value)} /></label>
+                        <label className="space-y-1 text-xs text-muted-foreground">{ar ? 'الوزن المتوقع lb' : 'Expected weight lb'}
+                          <Input inputMode="decimal" className="h-9" value={fm.exp} onChange={(e) => setF(i.id, 'exp', e.target.value)} /></label>
+                        <label className="space-y-1 text-xs text-muted-foreground">{ar ? 'الوزن الفعلي في المخزن lb' : 'Actual weight at warehouse lb'}
+                          <Input inputMode="decimal" className="h-9" value={fm.act} onChange={(e) => setF(i.id, 'act', e.target.value)} /></label>
+                        <label className="space-y-1 text-xs text-muted-foreground">{ar ? 'تاريخ الوصول للمخزن' : 'Arrived at warehouse'}
+                          <Input type="date" className="h-9" value={fm.arr} onChange={(e) => setF(i.id, 'arr', e.target.value)} /></label>
+                        <div className="space-y-1 text-xs text-muted-foreground">{ar ? 'الشحنة الدولية' : 'International shipment'}
+                          <p className="flex h-9 items-center gap-1 text-sm text-foreground">
+                            {sh ? <><Plane className="h-4 w-4 text-primary" />
+                              {trackUrl(sh.carrier, sh.tracking_number)
+                                ? <a href={trackUrl(sh.carrier, sh.tracking_number)!} target="_blank" rel="noreferrer" className="text-primary hover:underline" dir="ltr">{sh.carrier.toUpperCase()} {sh.tracking_number}</a>
+                                : <span dir="ltr">{sh.tracking_number}</span>}</>
+                              : <span className="text-muted-foreground">{fm.pe ? (ar ? 'في انتظار الشحن' : 'waiting to ship') : '—'}</span>}
+                          </p>
+                          {diff !== null && <p className={diff > 0 ? 'text-red-700' : 'text-emerald-700'}>{diff > 0 ? '+' : ''}{num(diff, 2)} lb {ar ? 'عن المتوقع' : 'vs expected'}</p>}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
@@ -208,6 +255,7 @@ export default function AdminCustomerFile() {
   const [items, setItems] = useState<CrmItem[]>([]);
   const [phones, setPhones] = useState<string[]>([]);
   const [profits, setProfits] = useState<Record<string, OrderProfit>>({});
+  const [intl, setIntl] = useState<Record<string, IntlShipment>>({});
   const [form, setForm] = useState({ display_name: '', phone: '', city: '', address: '', channel: '', notes: '' });
   const [saving, setSaving] = useState(false);
   const [missing, setMissing] = useState(false);
@@ -220,9 +268,15 @@ export default function AdminCustomerFile() {
     setForm({ display_name: s.display_name, phone: s.phone ?? '', city: s.city ?? '', address: s.address ?? '', channel: s.channel ?? '', notes: s.notes ?? '' });
     const os = await fetchAll<CrmOrder>('crm_order_money', '*', (q) => q.eq('customer_id', id).order('order_date', { ascending: false }).order('sheet_no', { ascending: false }));
     setOrders(os);
-    setItems(os.length ? await fetchAll<CrmItem>('crm_order_items', '*', (q) => q.in('order_id', os.map((o) => o.id)).order('sheet_no')) : []);
+    const its = os.length ? await fetchAll<CrmItem>('crm_order_items', '*', (q) => q.in('order_id', os.map((o) => o.id)).order('sheet_no')) : [];
+    setItems(its);
     const pr = await fetchAll<OrderProfit>('crm_order_profit', '*', (q) => q.eq('customer_id', id));
     setProfits(Object.fromEntries(pr.map((p) => [p.order_id, p])));
+    const sids = [...new Set(its.map((i) => i.intl_shipment_id).filter(Boolean))] as string[];
+    if (sids.length) {
+      const { data: sh } = await crm.from('crm_intl_shipments').select('*').in('id', sids);
+      setIntl(Object.fromEntries(((sh ?? []) as IntlShipment[]).map((x) => [x.id, x])));
+    }
     const { data: al } = await crm.from('crm_customer_aliases').select('key').eq('customer_id', id).eq('kind', 'phone');
     setPhones((al ?? []).map((a: { key: string }) => (/^7\d{9}$/.test(a.key) ? `0${a.key}` : a.key)));
   };
@@ -320,7 +374,7 @@ export default function AdminCustomerFile() {
 
       <h2 className="mb-3 text-lg font-semibold">{ar ? 'الطلبات' : 'Orders'} <span className="text-sm font-normal text-muted-foreground">{num(orders.length)}</span></h2>
       <div className="space-y-2">
-        {orders.map((o) => <OrderCard key={o.id + (o.fx_rate ?? '') + items.length} o={o} items={items.filter((i) => i.order_id === o.id)} ar={ar} onSaved={load} profit={profits[o.id]} />)}
+        {orders.map((o) => <OrderCard key={o.id + (o.fx_rate ?? '') + items.length} o={o} items={items.filter((i) => i.order_id === o.id)} ar={ar} onSaved={load} profit={profits[o.id]} intl={intl} />)}
       </div>
     </StaffShell>
   );

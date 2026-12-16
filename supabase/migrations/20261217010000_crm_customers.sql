@@ -261,6 +261,13 @@ create table if not exists public.crm_order_items (
   cost_sheet_line_usd numeric(14,2),
   cost_line_usd numeric(14,2),
   domestic_usd numeric(14,2),
+  domestic_sheet_usd numeric(14,2),
+  us_tracking text,
+  pe_code text,
+  expected_weight_lb numeric(8,2),
+  actual_weight_lb numeric(8,2),
+  arrived_at date,
+  intl_shipment_id uuid,
   price_basis text not null default 'unit' check (price_basis in ('unit', 'line', 'line_guessed')),
   currency text check (currency in ('USD', 'IQD')),
   currency_guessed boolean not null default false,
@@ -471,9 +478,11 @@ begin
            nullif(trim(s.cells[16]), '') as product_price,
            nullif(trim(s.cells[17]), '') as specs,
            (select string_agg(trim(x), ' | ')
-              from unnest(case when p_source = 'alibaba' then s.cells[18:19] else s.cells[18:26] end) x
+              from unnest(case when p_source = 'alibaba' then s.cells[18:19] else s.cells[19:26] end) x
              where nullif(nullif(trim(x), ''), '-') is not null) as extra_raw,
-           case when p_source = 'alibaba' then nullif(trim(s.cells[20]), '') end as vendor_order_no
+           case when p_source = 'alibaba' then nullif(trim(s.cells[20]), '') end as vendor_order_no,
+           -- column R "US Shipping $": what the store charged to ship this line to our warehouse
+           case when p_source = 'orders' then public.crm_amount(s.cells[18]) end as domestic_sheet_usd
       from public.crm_sheet_rows s
      where s.source = p_source
        and exists (select 1 from generate_subscripts(s.cells, 1) i
@@ -672,15 +681,16 @@ begin
   get diagnostics v_orders = row_count;
 
   insert into public.crm_order_items as i (
-    order_id, source, sheet_no, qty, price, line_total, price_basis, cost_sheet_line_usd, currency, currency_guessed, status, link, store_host,
+    order_id, source, sheet_no, qty, price, line_total, price_basis, cost_sheet_line_usd, domestic_sheet_usd, currency, currency_guessed, status, link, store_host,
     product_name, product_price, specs, notes, extra, vendor_order_no, updated_at)
-  select o.id, p_source, r.sheet_no, r.qty, r.price, r.line_total, r.price_basis, r.cost_sheet_line_usd, r.currency, r.currency_guessed, r.status, r.link, r.host,
+  select o.id, p_source, r.sheet_no, r.qty, r.price, r.line_total, r.price_basis, r.cost_sheet_line_usd, r.domestic_sheet_usd, r.currency, r.currency_guessed, r.status, r.link, r.host,
          r.product_name, r.product_price, r.specs, r.notes, r.extra_raw, r.vendor_order_no, now()
     from _crm_rows r
     join public.crm_orders o on o.source = p_source and o.sheet_no = r.head_no
   on conflict (source, sheet_no) do update set
     order_id = excluded.order_id, qty = excluded.qty, price = excluded.price, line_total = excluded.line_total,
-    price_basis = excluded.price_basis, cost_sheet_line_usd = excluded.cost_sheet_line_usd, currency = excluded.currency,
+    price_basis = excluded.price_basis, cost_sheet_line_usd = excluded.cost_sheet_line_usd,
+    domestic_sheet_usd = excluded.domestic_sheet_usd, currency = excluded.currency,
     currency_guessed = excluded.currency_guessed, status = excluded.status, link = excluded.link,
     store_host = excluded.store_host, product_name = excluded.product_name,
     product_price = excluded.product_price, specs = excluded.specs, notes = excluded.notes,
@@ -828,7 +838,7 @@ with it as (
   select i.order_id, coalesce(i.store_host, '') as store_host,
          -- a line counts only when both its sale price and its purchase cost are known
          case when i.price is not null then coalesce(i.cost_line_usd, i.cost_sheet_line_usd) end as cost,
-         i.domestic_usd
+         coalesce(i.domestic_usd, i.domestic_sheet_usd) as domestic_usd
     from public.crm_order_items i
    where i.status <> 'cancelled'
 ), st as (
@@ -973,3 +983,92 @@ select a.id as a_id, a.code as a_code, a.display_name as a_name, a.phone as a_ph
 
 revoke all on public.crm_order_money, public.crm_order_profit, public.crm_customer_stats, public.crm_monthly,
   public.crm_store_stats, public.crm_duplicate_candidates from anon;
+
+-- ------------------------------------------------------------------ international shipments
+-- A FedEx or DHL shipment from Planet Express to the Middle East. Its manifest lists the Planet
+-- Express package codes it carries; linking the manifest files each package under the shipment.
+create table if not exists public.crm_intl_shipments (
+  id uuid primary key default gen_random_uuid(),
+  carrier text not null check (carrier in ('fedex', 'dhl', 'other')),
+  tracking_number text not null unique,
+  shipped_at date,
+  destination text,
+  status text not null default 'shipped' check (status in ('preparing', 'shipped', 'arrived', 'delivered')),
+  notes text,
+  manifest_text text,
+  manifest_path text,
+  manifest_name text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.crm_intl_shipments enable row level security;
+revoke all on public.crm_intl_shipments from anon;
+drop policy if exists crm_admin_all on public.crm_intl_shipments;
+create policy crm_admin_all on public.crm_intl_shipments for all to authenticated
+  using (public.has_role(auth.uid(), 'admin')) with check (public.has_role(auth.uid(), 'admin'));
+
+do $$ begin
+  alter table public.crm_order_items
+    add constraint crm_order_items_intl_shipment_fk foreign key (intl_shipment_id)
+    references public.crm_intl_shipments(id) on delete set null;
+exception when duplicate_object then null; end $$;
+create index if not exists crm_order_items_pe_code on public.crm_order_items (upper(pe_code));
+create index if not exists crm_order_items_intl on public.crm_order_items (intl_shipment_id);
+
+-- The shape of a code: letters become A, digits become 9 (EG12345 -> AA99999).
+create or replace function public.crm_code_shape(t text)
+returns text language sql immutable as $$
+  select regexp_replace(regexp_replace(upper(t), '[A-Z]', 'A', 'g'), '[0-9]', '9', 'g')
+$$;
+
+-- Reads the codes out of a manifest's text and files every matching package under the shipment.
+-- Returns the codes it matched, and the words that look like package codes but match nothing.
+create or replace function public.crm_link_manifest(p_shipment uuid, p_text text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_matched text[];
+  v_unmatched text[];
+  v_items int;
+begin
+  if not public.has_role(auth.uid(), 'admin') then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  update public.crm_intl_shipments set manifest_text = p_text, updated_at = now() where id = p_shipment;
+
+  with words as (
+    select distinct upper(w[1]) as w
+      from regexp_matches(coalesce(p_text, ''), '([A-Za-z0-9][A-Za-z0-9-]{3,})', 'g') as w
+  ), known as (
+    select distinct upper(pe_code) as code from public.crm_order_items where pe_code is not null
+  ), shapes as (
+    select distinct public.crm_code_shape(code) as shape from known
+  )
+  select array(select w from words where w in (select code from known) order by w),
+         array(select w from words
+                where w not in (select code from known)
+                  and public.crm_code_shape(w) in (select shape from shapes)
+                  and w ~ '[0-9]'
+                order by w)
+    into v_matched, v_unmatched;
+
+  update public.crm_order_items set intl_shipment_id = p_shipment
+   where pe_code is not null and upper(pe_code) = any(v_matched);
+  get diagnostics v_items = row_count;
+
+  return jsonb_build_object('matched', v_matched, 'unmatched', v_unmatched, 'items', v_items);
+end $$;
+revoke all on function public.crm_link_manifest(uuid, text) from public, anon;
+grant execute on function public.crm_link_manifest(uuid, text) to authenticated;
+
+create or replace view public.crm_intl_shipment_stats with (security_invoker = true) as
+select s.id,
+       count(i.id) as items,
+       count(distinct upper(i.pe_code)) as packages,
+       count(distinct o.customer_id) as customers,
+       coalesce(sum(i.actual_weight_lb), 0) as actual_weight_lb,
+       coalesce(sum(i.expected_weight_lb), 0) as expected_weight_lb
+  from public.crm_intl_shipments s
+  left join public.crm_order_items i on i.intl_shipment_id = s.id
+  left join public.crm_orders o on o.id = i.order_id
+ group by s.id;
+revoke all on public.crm_intl_shipment_stats from anon;

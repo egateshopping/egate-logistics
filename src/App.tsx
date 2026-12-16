@@ -24,6 +24,7 @@ import AdminCustomers from "./pages/AdminCustomers";
 import AdminCustomerFile from "./pages/AdminCustomerFile";
 import AdminCustomerReview from "./pages/AdminCustomerReview";
 import AdminReports from "./pages/AdminReports";
+import AdminForwarding from "./pages/AdminForwarding";
 import Warehouse from "./pages/Warehouse";
 import CustomerProfile from "./pages/CustomerProfile";
 import ShipmentDetails from "./pages/ShipmentDetails";
@@ -59,6 +60,7 @@ const App = () => (
               <Route path="/admin/customers/review" element={<AdminCustomerReview />} />
               <Route path="/admin/customers/:id" element={<AdminCustomerFile />} />
               <Route path="/admin/reports" element={<AdminReports />} />
+              <Route path="/admin/forwarding" element={<AdminForwarding />} />
               <Route path="/admin/settings" element={<AdminSettings />} />
               <Route path="/warehouse" element={<Warehouse />} />
               <Route path="/admin/customer/:userId" element={<CustomerProfile />} />

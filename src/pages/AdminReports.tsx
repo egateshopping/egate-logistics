@@ -5,7 +5,7 @@ import { StaffShell, StaffLoading } from '@/components/staff/StaffShell';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { CrmItem, CrmOrder, OrderProfit, crm, fetchAll, money, num } from '@/lib/crm';
+import { CrmItem, CrmOrder, IntlShipment, OrderProfit, crm, fetchAll, money, num } from '@/lib/crm';
 import { OrderCard } from '@/pages/AdminCustomerFile';
 
 type Month = { month: string; orders: number; cancelled: number; customers: number; new_customers: number; items: number; total_usd: number; total_iqd: number; facebook: number; whatsapp: number; revenue_known_usd: number; profit_usd: number; domestic_usd: number; orders_missing_cost: number };
@@ -25,6 +25,7 @@ export default function AdminReports() {
   const [orders, setOrders] = useState<CrmOrder[]>([]);
   const [items, setItems] = useState<CrmItem[]>([]);
   const [profits, setProfits] = useState<Record<string, OrderProfit>>({});
+  const [intl, setIntl] = useState<Record<string, IntlShipment>>({});
 
   const loadOrders = async () => {
     const os = await fetchAll<CrmOrder>('crm_order_money', '*', (q) => q.gte('order_date', since).neq('status', 'cancelled').order('order_date', { ascending: false }));
@@ -36,6 +37,11 @@ export default function AdminReports() {
     const pr: OrderProfit[] = [];
     for (let i = 0; i < ids.length; i += 200) pr.push(...await fetchAll<OrderProfit>('crm_order_profit', '*', (q) => q.in('order_id', ids.slice(i, i + 200))));
     setProfits(Object.fromEntries(pr.map((p) => [p.order_id, p])));
+    const sids = [...new Set(its.map((i) => i.intl_shipment_id).filter(Boolean))] as string[];
+    if (sids.length) {
+      const { data: sh } = await crm.from('crm_intl_shipments').select('*').in('id', sids);
+      setIntl(Object.fromEntries(((sh ?? []) as IntlShipment[]).map((x) => [x.id, x])));
+    }
   };
 
   useEffect(() => {
@@ -98,7 +104,7 @@ export default function AdminReports() {
         <div className="space-y-2">
           {queues[queue].slice(0, 150).map((o) => (
             <div key={o.id}>
-              <OrderCard key={o.id + items.length} o={o} items={items.filter((i) => i.order_id === o.id)} ar={ar} onSaved={loadOrders} showCustomer profit={profits[o.id]} />
+              <OrderCard key={o.id + items.length} o={o} items={items.filter((i) => i.order_id === o.id)} ar={ar} onSaved={loadOrders} showCustomer profit={profits[o.id]} intl={intl} />
               {o.customer_id && <Link to={`/admin/customers/${o.customer_id}`} className="ms-4 text-xs text-primary">{ar ? 'ملف العميل' : 'Customer file'}</Link>}
             </div>
           ))}
