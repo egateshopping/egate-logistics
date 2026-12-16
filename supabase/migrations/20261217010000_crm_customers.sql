@@ -463,8 +463,9 @@ begin
            nullif(trim(s.cells[14]), '') as product_name,
            nullif(trim(s.cells[16]), '') as product_price,
            nullif(trim(s.cells[17]), '') as specs,
-           nullif(trim(array_to_string(
-             case when p_source = 'alibaba' then s.cells[18:19] else s.cells[18:26] end, ' | ')), '') as extra_raw,
+           (select string_agg(trim(x), ' | ')
+              from unnest(case when p_source = 'alibaba' then s.cells[18:19] else s.cells[18:26] end) x
+             where nullif(nullif(trim(x), ''), '-') is not null) as extra_raw,
            case when p_source = 'alibaba' then nullif(trim(s.cells[20]), '') end as vendor_order_no
       from public.crm_sheet_rows s
      where s.source = p_source
@@ -512,7 +513,10 @@ begin
             or (c.marked = 'IQD' and c.price > 0 and c.price < 1000))) as currency_guessed,
          nullif(regexp_replace(public.crm_digits(g.qty_raw), '[^0-9]', '', 'g'), '')::int as qty,
          public.crm_status_from_bg(g.bg) as status,
-         lower(substring(g.link from '^https?://(?:www\.|m\.|ar\.|smile\.)?([^/:?#]+)')) as host
+         lower(coalesce(
+           -- a link shared through Facebook carries the store address inside it
+           substring(g.link from 'l\.facebook\.com/l\.php\?u=https?%3A%2F%2F(?:www\.|m\.|ar\.|smile\.)?([^%&/]+)'),
+           substring(g.link from '^https?://(?:www\.|m\.|ar\.|smile\.)?([^/:?#]+)'))) as host
     from grouped g
     cross join lateral (select public.crm_amount(g.price_raw) as price, public.crm_currency(g.cur_raw) as marked) c;
 
