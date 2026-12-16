@@ -1,7 +1,7 @@
 import { ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard, Package, Truck, Warehouse as WarehouseIcon, Globe, Coins, Scale, LogOut, ExternalLink, Moon, Sun,
+  LayoutDashboard, Package, Truck, Warehouse as WarehouseIcon, Globe, Coins, Scale, LogOut, ExternalLink, Moon, Sun, Users, BarChart3,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -16,9 +16,11 @@ type Item = { to: string; icon: typeof Package; en: string; ar: string; roles: (
 const ITEMS: Item[] = [
   { to: '/admin', icon: LayoutDashboard, en: 'Overview', ar: 'نظرة عامة', roles: ['admin'], tab: true },
   { to: '/admin/orders', icon: Package, en: 'Orders', ar: 'الطلبات', roles: ['admin'], tab: true },
+  { to: '/admin/customers', icon: Users, en: 'Customers', ar: 'العملاء', roles: ['admin'], tab: true },
+  { to: '/admin/reports', icon: BarChart3, en: 'Reports', ar: 'التقارير', roles: ['admin'] },
   { to: '/admin/shipments', icon: Truck, en: 'Shipments', ar: 'الشحنات', roles: ['admin'], tab: true },
   { to: '/warehouse', icon: WarehouseIcon, en: 'Warehouse', ar: 'المخزن', roles: ['admin', 'warehouse'], tab: true },
-  { to: '/admin/settings/countries', icon: Globe, en: 'Countries & team', ar: 'الدول والفريق', roles: ['admin'], tab: true },
+  { to: '/admin/settings/countries', icon: Globe, en: 'Countries & team', ar: 'الدول والفريق', roles: ['admin'] },
   { to: '/admin/settings', icon: Coins, en: 'Dinar rates', ar: 'أسعار الدينار', roles: ['admin'] },
   { to: '/admin/settings/weights', icon: Scale, en: 'Shipping rules', ar: 'قواعد الشحن', roles: ['admin'] },
 ];

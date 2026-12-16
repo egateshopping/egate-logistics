@@ -20,6 +20,10 @@ import AdminWeightSettings from "./pages/AdminWeightSettings";
 import AdminShipments from "./pages/AdminShipments";
 import AdminSettings from "./pages/AdminSettings";
 import AdminCountries from "./pages/AdminCountries";
+import AdminCustomers from "./pages/AdminCustomers";
+import AdminCustomerFile from "./pages/AdminCustomerFile";
+import AdminCustomerReview from "./pages/AdminCustomerReview";
+import AdminReports from "./pages/AdminReports";
 import Warehouse from "./pages/Warehouse";
 import CustomerProfile from "./pages/CustomerProfile";
 import ShipmentDetails from "./pages/ShipmentDetails";
@@ -51,6 +55,10 @@ const App = () => (
               <Route path="/admin/shipments" element={<AdminShipments />} />
               <Route path="/admin/settings/weights" element={<AdminWeightSettings />} />
               <Route path="/admin/settings/countries" element={<AdminCountries />} />
+              <Route path="/admin/customers" element={<AdminCustomers />} />
+              <Route path="/admin/customers/review" element={<AdminCustomerReview />} />
+              <Route path="/admin/customers/:id" element={<AdminCustomerFile />} />
+              <Route path="/admin/reports" element={<AdminReports />} />
               <Route path="/admin/settings" element={<AdminSettings />} />
               <Route path="/warehouse" element={<Warehouse />} />
               <Route path="/admin/customer/:userId" element={<CustomerProfile />} />
