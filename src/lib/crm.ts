@@ -10,12 +10,13 @@ export type CustomerStats = {
   orders: number; cancelled_orders: number; items: number; total_usd: number; total_iqd: number;
   first_order: string | null; last_order: string | null; avg_usd: number | null; avg_iqd: number | null;
   due_iqd: number; due_usd: number; segment: Segment; missing_phone: boolean; missing_address: boolean;
-  profit_usd: number | null; orders_missing_cost: number;
+  profit_usd: number | null; orders_missing_cost: number; net_profit_usd: number | null;
 };
 
 export type OrderProfit = {
   order_id: string; fx_rate: number | null; revenue_usd: number | null; cost_usd: number | null; domestic_usd: number;
   domestic_estimated_usd: number; items_missing_cost: number; profit_usd: number | null;
+  intl_cost_usd: number | null; intl_estimated: boolean; net_profit_usd: number | null;
 };
 
 export type CrmOrder = {
@@ -35,7 +36,8 @@ export type CrmOrder = {
 export type CrmItem = {
   id: string; order_id: string; sheet_no: number | null; qty: number | null; price: number | null; line_total: number | null; cost_sheet_line_usd: number | null; cost_line_usd: number | null; domestic_usd: number | null; domestic_sheet_usd: number | null;
   us_tracking: string | null; pe_code: string | null; expected_weight_lb: number | null; actual_weight_lb: number | null;
-  arrived_at: string | null; intl_shipment_id: string | null; price_basis: 'unit' | 'line' | 'line_guessed'; currency: 'USD' | 'IQD' | null;
+  arrived_at: string | null; intl_shipment_id: string | null; length_in: number | null; width_in: number | null; height_in: number | null;
+  price_basis: 'unit' | 'line' | 'line_guessed'; currency: 'USD' | 'IQD' | null;
   status: string; link: string | null; store_host: string | null; product_name: string | null; product_price: string | null;
   specs: string | null; notes: string | null; extra: string | null; vendor_order_no: string | null;
 };
@@ -108,7 +110,8 @@ export async function fetchAll<T>(table: string, select = '*', build?: (q: Query
 export type IntlShipment = {
   id: string; carrier: 'fedex' | 'dhl' | 'other'; tracking_number: string; shipped_at: string | null; destination: string | null;
   status: 'preparing' | 'shipped' | 'arrived' | 'delivered'; notes: string | null; manifest_path: string | null; manifest_name: string | null;
-  created_at: string;
+  created_at: string; freight_usd: number | null; pe_fees_usd: number | null; customs_usd: number | null; other_usd: number | null;
+  charged_rate_per_lb: number | null;
 };
 
 export const trackUrl = (carrier: string, n: string) =>
@@ -148,3 +151,5 @@ export const stageClass: Record<Stage, string> = {
   at_warehouse: 'bg-indigo-100 text-indigo-800', in_transit: 'bg-orange-100 text-orange-800', arrived: 'bg-teal-100 text-teal-800',
   delivered: 'bg-emerald-100 text-emerald-800', cancelled: 'bg-red-100 text-red-800',
 };
+
+export const VOLUMETRIC_DIVISOR = 139; // same as the website quote (app_settings.volumetric_divisor)

@@ -8,7 +8,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { CrmItem, CrmOrder, IntlShipment, OrderProfit, crm, fetchAll, money, num } from '@/lib/crm';
 import { OrderCard } from '@/pages/AdminCustomerFile';
 
-type Month = { month: string; orders: number; cancelled: number; customers: number; new_customers: number; items: number; total_usd: number; total_iqd: number; facebook: number; whatsapp: number; revenue_known_usd: number; profit_usd: number; domestic_usd: number; orders_missing_cost: number };
+type Month = { month: string; orders: number; cancelled: number; customers: number; new_customers: number; items: number; total_usd: number; total_iqd: number; facebook: number; whatsapp: number; revenue_known_usd: number; profit_usd: number; domestic_usd: number; orders_missing_cost: number; net_profit_usd: number; orders_with_net: number; intl_cost_usd: number };
 type Store = { store_host: string; items: number; orders: number; customers: number; total_usd: number; total_iqd: number };
 type Tab = 'followup' | 'months' | 'stores';
 type Queue = 'owing' | 'undelivered' | 'nopay';
@@ -116,7 +116,7 @@ export default function AdminReports() {
         <div className="overflow-x-auto rounded-xl border border-border bg-background">
           <table className="w-full text-sm">
             <thead className="text-xs text-muted-foreground"><tr className="border-b border-border">
-              {[ar ? 'الشهر' : 'Month', ar ? 'الطلبات' : 'Orders', ar ? 'العملاء' : 'Customers', ar ? 'جدد' : 'New', ar ? 'القطع' : 'Items', ar ? 'بالدولار' : 'USD', ar ? 'بالدينار' : 'IQD', ar ? 'الربح $' : 'Profit $', ar ? 'هامش' : 'Margin', ar ? 'بلا سعر شراء' : 'No cost', ar ? 'فيسبوك' : 'Facebook', ar ? 'واتساب' : 'WhatsApp', ar ? 'ملغى' : 'Cancelled']
+              {[ar ? 'الشهر' : 'Month', ar ? 'الطلبات' : 'Orders', ar ? 'العملاء' : 'Customers', ar ? 'جدد' : 'New', ar ? 'القطع' : 'Items', ar ? 'بالدولار' : 'USD', ar ? 'بالدينار' : 'IQD', ar ? 'الربح قبل الشحن الدولي $' : 'Profit before air $', ar ? 'هامش' : 'Margin', ar ? 'صافي الربح $' : 'Net profit $', ar ? 'بلا سعر شراء' : 'No cost', ar ? 'فيسبوك' : 'Facebook', ar ? 'واتساب' : 'WhatsApp', ar ? 'ملغى' : 'Cancelled']
                 .map((h) => <th key={h} className="px-3 py-2 text-start font-normal">{h}</th>)}
             </tr></thead>
             <tbody>
@@ -127,6 +127,7 @@ export default function AdminReports() {
                   <td className="px-3 py-2">${num(m.total_usd)}</td><td className="px-3 py-2">{num(m.total_iqd)}</td>
                   <td className="px-3 py-2 font-medium text-emerald-700">${num(m.profit_usd)}</td>
                   <td className="px-3 py-2">{Number(m.revenue_known_usd) > 0 ? `${num((Number(m.profit_usd) / Number(m.revenue_known_usd)) * 100, 1)}%` : '—'}</td>
+                  <td className="px-3 py-2 font-medium">{m.orders_with_net ? <>${num(m.net_profit_usd)} <span className="text-xs text-muted-foreground">({num(m.orders_with_net)})</span></> : '—'}</td>
                   <td className="px-3 py-2 text-amber-700">{m.orders_missing_cost ? num(m.orders_missing_cost) : ''}</td>
                   <td className="px-3 py-2">{num(m.facebook)}</td><td className="px-3 py-2">{num(m.whatsapp)}</td><td className="px-3 py-2 text-muted-foreground">{num(m.cancelled)}</td>
                 </tr>
