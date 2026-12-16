@@ -256,6 +256,8 @@ create table if not exists public.crm_order_items (
   sheet_no int,
   qty int,
   price numeric(14,2),
+  line_total numeric(14,2),
+  price_basis text not null default 'unit' check (price_basis in ('unit', 'line', 'line_guessed')),
   currency text check (currency in ('USD', 'IQD')),
   currency_guessed boolean not null default false,
   status text not null default 'none',
@@ -437,6 +439,7 @@ declare
   v_orders int;
   v_items int;
   v_removed int;
+  v_rate numeric := coalesce((select usd_rate from public.countries where code = 'IQ'), 1);
 begin
   if not (public.has_role(auth.uid(), 'admin') or public.crm_token_ok(p_token)
           or (auth.uid() is null and session_user in ('postgres', 'supabase_admin'))) then
@@ -511,14 +514,33 @@ begin
          (c.price is not null and (c.marked is null
             or (c.marked = 'USD' and c.price >= 10000)
             or (c.marked = 'IQD' and c.price > 0 and c.price < 1000))) as currency_guessed,
-         nullif(regexp_replace(public.crm_digits(g.qty_raw), '[^0-9]', '', 'g'), '')::int as qty,
+         c.qty,
+         -- Pricing is the price of one piece, so a line costs price x quantity. Two exceptions keep the
+         -- written amount as the whole line: the Alibaba tab, which records wholesale orders as totals,
+         -- and a large quantity whose per-piece price would be five times the store price or more.
+         case
+           when c.price is null then null
+           when p_source = 'alibaba' or c.qty is null or c.qty <= 1 then c.price
+           when c.qty >= 50 then c.price
+           when c.qty >= 5 and c.pp > 0 and c.price > 5 * c.pp * case when c.marked = 'IQD' or (c.marked is null and c.price >= 1000) then v_rate else 1 end then c.price
+           else c.price * c.qty
+         end as line_total,
+         case
+           when c.price is null or c.qty is null or c.qty <= 1 then 'unit'
+           when p_source = 'alibaba' then 'line'
+           when c.qty >= 50 then 'line_guessed'
+           when c.qty >= 5 and c.pp > 0 and c.price > 5 * c.pp * case when c.marked = 'IQD' or (c.marked is null and c.price >= 1000) then v_rate else 1 end then 'line_guessed'
+           else 'unit'
+         end as price_basis,
          public.crm_status_from_bg(g.bg) as status,
          lower(coalesce(
            -- a link shared through Facebook carries the store address inside it
            substring(g.link from 'l\.facebook\.com/l\.php\?u=https?%3A%2F%2F(?:www\.|m\.|ar\.|smile\.)?([^%&/]+)'),
            substring(g.link from '^https?://(?:www\.|m\.|ar\.|smile\.)?([^/:?#]+)'))) as host
     from grouped g
-    cross join lateral (select public.crm_amount(g.price_raw) as price, public.crm_currency(g.cur_raw) as marked) c;
+    cross join lateral (select public.crm_amount(g.price_raw) as price, public.crm_currency(g.cur_raw) as marked,
+                               nullif(regexp_replace(public.crm_digits(g.qty_raw), '[^0-9]', '', 'g'), '')::int as qty,
+                               public.crm_amount(g.product_price) as pp) c;
 
   drop table if exists _crm_heads;
   create temp table _crm_heads on commit drop as
@@ -548,9 +570,8 @@ begin
              (array_agg(r.address_raw order by r.sheet_no) filter (where r.address_raw is not null))[1] as address_raw,
              case when p_source = 'alibaba' then
                (array_agg(r.page_name order by r.sheet_no) filter (where r.page_name is not null))[1] end as shipping_method,
-             -- Pricing in the sheet is the price of one piece: the line costs price x quantity
-             coalesce(sum(r.price * coalesce(r.qty, 1)) filter (where r.currency = 'USD' and r.status <> 'cancelled'), 0) as total_usd,
-             coalesce(sum(r.price * coalesce(r.qty, 1)) filter (where r.currency = 'IQD' and r.status <> 'cancelled'), 0) as total_iqd,
+             coalesce(sum(r.line_total) filter (where r.currency = 'USD' and r.status <> 'cancelled'), 0) as total_usd,
+             coalesce(sum(r.line_total) filter (where r.currency = 'IQD' and r.status <> 'cancelled'), 0) as total_iqd,
              bool_or(r.currency_guessed) as currency_guessed,
              count(*) as item_count,
              coalesce(sum(r.qty), 0) as qty_total,
@@ -628,14 +649,15 @@ begin
   get diagnostics v_orders = row_count;
 
   insert into public.crm_order_items as i (
-    order_id, source, sheet_no, qty, price, currency, currency_guessed, status, link, store_host,
+    order_id, source, sheet_no, qty, price, line_total, price_basis, currency, currency_guessed, status, link, store_host,
     product_name, product_price, specs, notes, extra, vendor_order_no, updated_at)
-  select o.id, p_source, r.sheet_no, r.qty, r.price, r.currency, r.currency_guessed, r.status, r.link, r.host,
+  select o.id, p_source, r.sheet_no, r.qty, r.price, r.line_total, r.price_basis, r.currency, r.currency_guessed, r.status, r.link, r.host,
          r.product_name, r.product_price, r.specs, r.notes, r.extra_raw, r.vendor_order_no, now()
     from _crm_rows r
     join public.crm_orders o on o.source = p_source and o.sheet_no = r.head_no
   on conflict (source, sheet_no) do update set
-    order_id = excluded.order_id, qty = excluded.qty, price = excluded.price, currency = excluded.currency,
+    order_id = excluded.order_id, qty = excluded.qty, price = excluded.price, line_total = excluded.line_total,
+    price_basis = excluded.price_basis, currency = excluded.currency,
     currency_guessed = excluded.currency_guessed, status = excluded.status, link = excluded.link,
     store_host = excluded.store_host, product_name = excluded.product_name,
     product_price = excluded.product_price, specs = excluded.specs, notes = excluded.notes,
@@ -839,8 +861,8 @@ select coalesce(i.store_host, 'unknown') as store_host,
        count(*) as items,
        count(distinct i.order_id) as orders,
        count(distinct o.customer_id) as customers,
-       coalesce(sum(i.price * coalesce(i.qty, 1)) filter (where i.currency = 'USD'), 0) as total_usd,
-       coalesce(sum(i.price * coalesce(i.qty, 1)) filter (where i.currency = 'IQD'), 0) as total_iqd
+       coalesce(sum(i.line_total) filter (where i.currency = 'USD'), 0) as total_usd,
+       coalesce(sum(i.line_total) filter (where i.currency = 'IQD'), 0) as total_iqd
   from public.crm_order_items i
   join public.crm_orders o on o.id = i.order_id
  where i.status <> 'cancelled'

@@ -79,7 +79,8 @@ export function OrderCard({ o, items, ar, onSaved, showCustomer }: {
         <div className="space-y-4 border-t border-border p-4">
           <div className="space-y-2">
             {items.map((i) => {
-              const line = i.price === null ? null : i.price * (i.qty ?? 1);
+              const line = i.line_total ?? (i.price === null ? null : i.price * (i.qty ?? 1));
+              const asWritten = i.price_basis !== 'unit' && (i.qty ?? 1) > 1;
               const fmt = (v: number) => (i.currency === 'USD' ? `$${num(v, 2)}` : `${num(v)} IQD`);
               return (
                 <div key={i.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 rounded-lg bg-secondary/50 p-3 text-sm">
@@ -97,8 +98,11 @@ export function OrderCard({ o, items, ar, onSaved, showCustomer }: {
                     </span>
                   </span>
                   <span className="text-end tabular-nums">
-                    <span className="block">{i.qty ?? 1} × {i.price === null ? '—' : fmt(i.price)}</span>
-                    {line !== null && (i.qty ?? 1) > 1 && <span className="block font-medium">{fmt(line)}</span>}
+                    {asWritten
+                      ? <span className="block">{i.qty} {ar ? 'قطعة' : 'pcs'} · {line === null ? '—' : fmt(line)}</span>
+                      : <span className="block">{i.qty ?? 1} × {i.price === null ? '—' : fmt(i.price)}</span>}
+                    {!asWritten && line !== null && (i.qty ?? 1) > 1 && <span className="block font-medium">{fmt(line)}</span>}
+                    {asWritten && <span className="block text-[11px] text-amber-700">{i.price_basis === 'line' ? (ar ? 'المبلغ للسطر كاملاً' : 'amount is for the whole line') : (ar ? 'قُرئ كمبلغ للسطر كاملاً، راجعه' : 'read as the whole line, check it')}</span>}
                   </span>
                   <span className={`rounded-full px-2 py-0.5 text-xs ${statusClass[i.status] ?? statusClass.none}`}>{tr(L.status[i.status], ar)}</span>
                 </div>

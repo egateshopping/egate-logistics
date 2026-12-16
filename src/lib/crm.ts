@@ -27,7 +27,7 @@ export type CrmOrder = {
 };
 
 export type CrmItem = {
-  id: string; order_id: string; sheet_no: number | null; qty: number | null; price: number | null; currency: 'USD' | 'IQD' | null;
+  id: string; order_id: string; sheet_no: number | null; qty: number | null; price: number | null; line_total: number | null; price_basis: 'unit' | 'line' | 'line_guessed'; currency: 'USD' | 'IQD' | null;
   status: string; link: string | null; store_host: string | null; product_name: string | null; product_price: string | null;
   specs: string | null; notes: string | null; extra: string | null; vendor_order_no: string | null;
 };
