@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { toast } from 'sonner';
-import { CrmItem, CrmOrder, CustomerStats, IntlShipment, L, OrderProfit, PaymentMode, crm, fetchAll, money, num, segmentClass, statusClass, tr, trackUrl, usTrackUrl } from '@/lib/crm';
+import { CrmItem, CrmOrder, CustomerStats, IntlShipment, ItemStage, L, OrderProfit, PaymentMode, crm, fetchAll, money, num, segmentClass, stageClass, stageLabel, statusClass, tr, trackUrl, usTrackUrl } from '@/lib/crm';
 
 const field = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm';
 
@@ -21,9 +21,9 @@ const itemForm = (i: CrmItem): ItemForm => {
   return { cost: v(i.cost_line_usd), dom: v(i.domestic_usd), track: v(i.us_tracking), pe: v(i.pe_code), exp: v(i.expected_weight_lb), act: v(i.actual_weight_lb), arr: v(i.arrived_at) };
 };
 
-export function OrderCard({ o, items, ar, onSaved, showCustomer, profit, intl }: {
+export function OrderCard({ o, items, ar, onSaved, showCustomer, profit, intl, stages }: {
   o: CrmOrder; items: CrmItem[]; ar: boolean; onSaved?: () => void; showCustomer?: boolean; profit?: OrderProfit;
-  intl?: Record<string, IntlShipment>;
+  intl?: Record<string, IntlShipment>; stages?: Record<string, ItemStage>;
 }) {
   const [open, setOpen] = useState(false);
   // what we paid the store for each line, and US shipping to our warehouse; empty = use the sheet / store rule
@@ -138,7 +138,10 @@ export function OrderCard({ o, items, ar, onSaved, showCustomer, profit, intl }:
                     {!asWritten && line !== null && (i.qty ?? 1) > 1 && <span className="block font-medium">{fmt(line)}</span>}
                     {asWritten && <span className="block text-[11px] text-amber-700">{i.price_basis === 'line' ? (ar ? 'المبلغ للسطر كاملاً' : 'amount is for the whole line') : (ar ? 'قُرئ كمبلغ للسطر كاملاً، راجعه' : 'read as the whole line, check it')}</span>}
                   </span>
-                  <span className={`rounded-full px-2 py-0.5 text-xs ${statusClass[i.status] ?? statusClass.none}`}>{tr(L.status[i.status], ar)}</span>
+                  {stages?.[i.id] && i.status !== 'cancelled'
+                    ? <span className={`rounded-full px-2 py-0.5 text-xs ${stageClass[stages[i.id].stage]} ${stages[i.id].late ? 'ring-1 ring-red-500' : ''}`}>
+                        {tr(stageLabel[stages[i.id].stage], ar)}{stages[i.id].days_in_stage !== null && stages[i.id].stage !== 'delivered' ? ` · ${num(stages[i.id].days_in_stage)} ${ar ? 'يوم' : 'd'}` : ''}</span>
+                    : <span className={`rounded-full px-2 py-0.5 text-xs ${statusClass[i.status] ?? statusClass.none}`}>{tr(L.status[i.status], ar)}</span>}
                   {i.status !== 'cancelled' && (() => {
                     const fm = costs[i.id] ?? itemForm(i);
                     const sh = i.intl_shipment_id ? intl?.[i.intl_shipment_id] : undefined;
@@ -256,6 +259,7 @@ export default function AdminCustomerFile() {
   const [phones, setPhones] = useState<string[]>([]);
   const [profits, setProfits] = useState<Record<string, OrderProfit>>({});
   const [intl, setIntl] = useState<Record<string, IntlShipment>>({});
+  const [stages, setStages] = useState<Record<string, ItemStage>>({});
   const [form, setForm] = useState({ display_name: '', phone: '', city: '', address: '', channel: '', notes: '' });
   const [saving, setSaving] = useState(false);
   const [missing, setMissing] = useState(false);
@@ -277,6 +281,8 @@ export default function AdminCustomerFile() {
       const { data: sh } = await crm.from('crm_intl_shipments').select('*').in('id', sids);
       setIntl(Object.fromEntries(((sh ?? []) as IntlShipment[]).map((x) => [x.id, x])));
     }
+    const st = await fetchAll<ItemStage>('crm_item_stage', 'id,stage,days_in_stage,late,tracked', (q) => q.eq('customer_id', id));
+    setStages(Object.fromEntries(st.map((x) => [x.id, x])));
     const { data: al } = await crm.from('crm_customer_aliases').select('key').eq('customer_id', id).eq('kind', 'phone');
     setPhones((al ?? []).map((a: { key: string }) => (/^7\d{9}$/.test(a.key) ? `0${a.key}` : a.key)));
   };
@@ -374,7 +380,7 @@ export default function AdminCustomerFile() {
 
       <h2 className="mb-3 text-lg font-semibold">{ar ? 'الطلبات' : 'Orders'} <span className="text-sm font-normal text-muted-foreground">{num(orders.length)}</span></h2>
       <div className="space-y-2">
-        {orders.map((o) => <OrderCard key={o.id + (o.fx_rate ?? '') + items.length} o={o} items={items.filter((i) => i.order_id === o.id)} ar={ar} onSaved={load} profit={profits[o.id]} intl={intl} />)}
+        {orders.map((o) => <OrderCard key={o.id + (o.fx_rate ?? '') + items.length} o={o} items={items.filter((i) => i.order_id === o.id)} ar={ar} onSaved={load} profit={profits[o.id]} intl={intl} stages={stages} />)}
       </div>
     </StaffShell>
   );

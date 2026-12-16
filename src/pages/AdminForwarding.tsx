@@ -196,6 +196,7 @@ function ShipmentCard({ s, st, ar, open, onToggle, onChanged }: {
         <Plane className="h-4 w-4 text-primary" />
         <span className="font-medium" dir="ltr">{s.carrier.toUpperCase()} {s.tracking_number}</span>
         <span className="text-sm text-muted-foreground">{s.shipped_at ?? ''}{s.destination ? ` · ${s.destination}` : ''}</span>
+        <span className="rounded-full bg-secondary px-2 py-0.5 text-xs">{{ preparing: ar ? 'قيد التجهيز' : 'Preparing', shipped: ar ? 'شُحنت' : 'Shipped', arrived: ar ? 'وصلت' : 'Arrived', delivered: ar ? 'سُلِّمت' : 'Delivered' }[s.status]}</span>
         {s.manifest_name && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><FileText className="h-3 w-3" />{s.manifest_name}</span>}
         <span className="ms-auto text-sm tabular-nums">{num(st?.packages ?? 0)} {ar ? 'طرد' : 'packages'} · {num(st?.customers ?? 0)} {ar ? 'عميل' : 'customers'} · {num(st?.actual_weight_lb ?? 0, 2)} lb</span>
         <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -203,6 +204,20 @@ function ShipmentCard({ s, st, ar, open, onToggle, onChanged }: {
       {open && (
         <div className="space-y-4 border-t border-border p-4">
           <div className="flex flex-wrap gap-2">
+            <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={s.status} disabled={busy}
+              onChange={async (e) => {
+                setBusy(true);
+                const { error } = await crm.from('crm_intl_shipments').update({ status: e.target.value }).eq('id', s.id);
+                setBusy(false);
+                if (error) { toast.error(error.message); return; }
+                toast.success(ar ? 'تم تحديث حالة الشحنة وكل طرودها' : 'Shipment and all its packages updated');
+                onChanged();
+              }}>
+              <option value="preparing">{ar ? 'قيد التجهيز' : 'Preparing'}</option>
+              <option value="shipped">{ar ? 'شُحنت' : 'Shipped'}</option>
+              <option value="arrived">{ar ? 'وصلت الشرق الأوسط' : 'Arrived in the Middle East'}</option>
+              <option value="delivered">{ar ? 'سُلِّمت' : 'Delivered'}</option>
+            </select>
             {url && <Button asChild variant="outline" size="sm"><a href={url} target="_blank" rel="noreferrer"><Plane className="h-4 w-4" />{ar ? 'تتبع الشحنة' : 'Track shipment'}</a></Button>}
             {s.manifest_path && <Button variant="outline" size="sm" onClick={openDoc}><FileText className="h-4 w-4" />{ar ? 'فتح الوثيقة' : 'Open document'}</Button>}
             <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md bg-primary px-3 text-sm text-primary-foreground hover:bg-primary/90">

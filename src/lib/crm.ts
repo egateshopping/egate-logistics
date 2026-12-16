@@ -125,3 +125,26 @@ export const usTrackUrl = (n: string) => {
   if (/^\d{12}$|^\d{15}$/.test(t)) return `https://www.fedex.com/fedextrack/?trknbr=${t}`;
   return `https://parcelsapp.com/en/tracking/${encodeURIComponent(t)}`;
 };
+
+export type Stage = 'ordered' | 'purchased' | 'shipped_us' | 'at_warehouse' | 'in_transit' | 'arrived' | 'delivered' | 'cancelled';
+export type ItemStage = {
+  id: string; order_id: string; customer_id: string | null; customer_name: string | null; order_date: string | null;
+  source: string; order_no: number | null; sheet_no: number | null; product_name: string | null; store_host: string | null; link: string | null;
+  qty: number | null; us_tracking: string | null; pe_code: string | null; expected_weight_lb: number | null; actual_weight_lb: number | null;
+  intl_shipment_id: string | null; carrier: string | null; intl_tracking: string | null;
+  stage: Stage; stage_since: string | null; days_in_stage: number | null; tracked: boolean; late: boolean;
+};
+
+export const STAGES: Stage[] = ['ordered', 'purchased', 'shipped_us', 'at_warehouse', 'in_transit', 'arrived', 'delivered'];
+
+export const stageLabel: Record<Stage, [string, string]> = {
+  ordered: ['Ordered', 'مطلوب'], purchased: ['Bought, no tracking', 'اشتُري بلا تتبع'], shipped_us: ['On the way to the warehouse', 'في الطريق للمخزن'],
+  at_warehouse: ['At the warehouse', 'في المخزن'], in_transit: ['Flying to the Middle East', 'في الطريق دولياً'],
+  arrived: ['Arrived in the Middle East', 'وصل الشرق الأوسط'], delivered: ['Delivered', 'سُلِّم للعميل'], cancelled: ['Cancelled', 'ملغى'],
+};
+
+export const stageClass: Record<Stage, string> = {
+  ordered: 'bg-zinc-100 text-zinc-600', purchased: 'bg-yellow-100 text-yellow-800', shipped_us: 'bg-sky-100 text-sky-800',
+  at_warehouse: 'bg-indigo-100 text-indigo-800', in_transit: 'bg-orange-100 text-orange-800', arrived: 'bg-teal-100 text-teal-800',
+  delivered: 'bg-emerald-100 text-emerald-800', cancelled: 'bg-red-100 text-red-800',
+};

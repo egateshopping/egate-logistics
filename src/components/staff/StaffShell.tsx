@@ -1,7 +1,7 @@
 import { ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard, Package, Truck, Warehouse as WarehouseIcon, Globe, Coins, Scale, LogOut, ExternalLink, Moon, Sun, Users, BarChart3, Plane,
+  LayoutDashboard, Package, Truck, Warehouse as WarehouseIcon, Globe, Coins, Scale, LogOut, ExternalLink, Moon, Sun, Users, BarChart3, Plane, Route,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -18,6 +18,7 @@ const ITEMS: Item[] = [
   { to: '/admin/orders', icon: Package, en: 'Orders', ar: 'الطلبات', roles: ['admin'], tab: true },
   { to: '/admin/customers', icon: Users, en: 'Customers', ar: 'العملاء', roles: ['admin'], tab: true },
   { to: '/admin/reports', icon: BarChart3, en: 'Reports', ar: 'التقارير', roles: ['admin'] },
+  { to: '/admin/tracking', icon: Route, en: 'Package tracking', ar: 'تتبع الطرود', roles: ['admin'] },
   { to: '/admin/forwarding', icon: Plane, en: 'International shipping', ar: 'الشحن الدولي', roles: ['admin'] },
   { to: '/admin/shipments', icon: Truck, en: 'Shipments', ar: 'الشحنات', roles: ['admin'], tab: true },
   { to: '/warehouse', icon: WarehouseIcon, en: 'Warehouse', ar: 'المخزن', roles: ['admin', 'warehouse'], tab: true },
