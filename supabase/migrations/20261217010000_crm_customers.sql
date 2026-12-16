@@ -548,10 +548,12 @@ begin
            else c.pp_usd
          end as cost_sheet_line_usd,
          public.crm_status_from_bg(g.bg) as status,
-         lower(coalesce(
+         -- short share links count under their store
+         regexp_replace(regexp_replace(lower(coalesce(
            -- a link shared through Facebook carries the store address inside it
            substring(g.link from 'l\.facebook\.com/l\.php\?u=https?%3A%2F%2F(?:www\.|m\.|ar\.|smile\.)?([^%&/]+)'),
-           substring(g.link from '^https?://(?:www\.|m\.|ar\.|smile\.)?([^/:?#]+)'))) as host
+           substring(g.link from '^https?://(?:www\.|m\.|ar\.|smile\.)?([^/:?#]+)'))),
+           '^(a\.co|amzn\.to|amzn\.eu|amzn\.com)$', 'amazon.com'), '^(ebay\.us|ebay\.to)$', 'ebay.com') as host
     from grouped g
     cross join lateral (select public.crm_amount(g.price_raw) as price, public.crm_currency(g.cur_raw) as marked,
                                nullif(regexp_replace(public.crm_digits(g.qty_raw), '[^0-9]', '', 'g'), '')::int as qty,
