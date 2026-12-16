@@ -64,7 +64,7 @@ export function OrderCard({ o, items, ar, onSaved, showCustomer, profit, intl }:
       const before = itemForm(x.i), after = costs[x.i.id];
       if (!after || JSON.stringify(before) === JSON.stringify(after)) continue;
       // arriving with a weight and no date counts as arriving today
-      const row = { ...x.row, arrived_at: x.row.arrived_at ?? (x.row.actual_weight_lb !== null && x.i.actual_weight_lb === null ? new Date().toISOString().slice(0, 10) : null) };
+      const row = { ...x.row, arrived_at: x.row.arrived_at ?? (x.row.actual_weight_lb !== null && x.i.actual_weight_lb === null ? new Date().toLocaleDateString('en-CA') : null) };
       const { error: e } = await crm.from('crm_order_items').update(row).eq('id', x.i.id);
       if (e) { setSaving(false); toast.error(e.message); return; }
     }
@@ -235,7 +235,7 @@ export function OrderCard({ o, items, ar, onSaved, showCustomer, profit, intl }:
                 <div className="col-span-2 space-y-1"><Label className="text-xs">{ar ? 'سلَّمه' : 'Delivered by'}</Label><Input value={by} onChange={(e) => setBy(e.target.value)} /></div>
               </div>
               <Textarea rows={2} value={delNote} onChange={(e) => setDelNote(e.target.value)} placeholder={ar ? 'ملاحظة التسليم' : 'Delivery note'} />
-              {!delivered && <Button type="button" variant="outline" size="sm" onClick={() => setDelivered(new Date().toISOString().slice(0, 10))}><PackageCheck className="h-4 w-4" />{ar ? 'سُلِّم اليوم' : 'Delivered today'}</Button>}
+              {!delivered && <Button type="button" variant="outline" size="sm" onClick={() => setDelivered(new Date().toLocaleDateString('en-CA'))}><PackageCheck className="h-4 w-4" />{ar ? 'سُلِّم اليوم' : 'Delivered today'}</Button>}
             </div>
           </div>
           <div className="flex justify-end"><Button onClick={save} disabled={saving}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{ar ? 'حفظ الطلب' : 'Save order'}</Button></div>

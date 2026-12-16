@@ -45,7 +45,7 @@ export default function AdminForwarding() {
   const [stats, setStats] = useState<Record<string, Stats>>({});
   const [waiting, setWaiting] = useState<Line[]>([]);
   const [open, setOpen] = useState<string | null>(null);
-  const [form, setForm] = useState({ carrier: 'fedex', tracking_number: '', shipped_at: new Date().toISOString().slice(0, 10), destination: 'Iraq' });
+  const [form, setForm] = useState({ carrier: 'fedex', tracking_number: '', shipped_at: new Date().toLocaleDateString('en-CA'), destination: 'Iraq' });
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
