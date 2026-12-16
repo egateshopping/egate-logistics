@@ -824,7 +824,8 @@ select o.*,
 create or replace view public.crm_order_profit with (security_invoker = true) as
 with it as (
   select i.order_id, coalesce(i.store_host, '') as store_host,
-         coalesce(i.cost_line_usd, i.cost_sheet_line_usd) as cost,
+         -- a line counts only when both its sale price and its purchase cost are known
+         case when i.price is not null then coalesce(i.cost_line_usd, i.cost_sheet_line_usd) end as cost,
          i.domestic_usd
     from public.crm_order_items i
    where i.status <> 'cancelled'
