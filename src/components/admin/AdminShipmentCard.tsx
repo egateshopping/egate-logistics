@@ -1,3 +1,4 @@
+import { trackNo } from '@/lib/links';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { 
@@ -93,12 +94,12 @@ const paymentStatuses = [
 ];
 
 function getTrackingUrl(carrier: string, trackingNumber: string): string | null {
-  if (!trackingNumber) return null;
-  if (carrier === 'DHL') {
-    return `https://www.dhl.com/global-en/home/tracking/tracking-global-forwarding.html?submit=1&tracking-id=${trackingNumber}`;
+  if (!trackingNumber.trim()) return null;
+  if (carrier?.toUpperCase() === 'DHL') {
+    return `https://www.dhl.com/global-en/home/tracking/tracking-global-forwarding.html?submit=1&tracking-id=${trackNo(trackingNumber)}`;
   }
-  if (carrier === 'FedEx') {
-    return `https://www.fedex.com/fedextrack/?trknbr=${trackingNumber}`;
+  if (carrier?.toUpperCase() === 'FEDEX') {
+    return `https://www.fedex.com/fedextrack/?trknbr=${trackNo(trackingNumber)}`;
   }
   return null;
 }

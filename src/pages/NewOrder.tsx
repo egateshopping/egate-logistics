@@ -1,3 +1,4 @@
+import { productHref } from '@/lib/links';
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Package, Loader2, ArrowLeft, Tag, Plus, Minus, ExternalLink, ImageIcon, Info, Camera, Sparkles } from "lucide-react";
@@ -334,7 +335,7 @@ export default function NewOrder() {
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-sm line-clamp-2">{formData.product_title || "Product preview"}</p>
                       <a
-                        href={formData.product_url}
+                        href={productHref(formData.product_url) ?? undefined}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 text-xs text-primary hover:underline mt-2"

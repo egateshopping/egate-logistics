@@ -1,3 +1,4 @@
+import { productHref, trackNo } from '@/lib/links';
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
@@ -157,7 +158,7 @@ export default function OrderDetails() {
             <div className="flex-1 text-center sm:text-left">
               <h2 className="text-xl font-semibold mb-2">{order.product_title || "Product Order"}</h2>
               <a
-                href={order.product_url}
+                href={productHref(order.product_url) ?? undefined}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-sm text-primary hover:underline mb-4"
@@ -273,7 +274,7 @@ export default function OrderDetails() {
                     <span className="font-medium text-sm">📦 Shipped — On the Way</span>
                   </div>
                   <a
-                    href={`https://www.17track.net/en/track?nums=${o.domestic_tracking}`}
+                    href={`https://www.17track.net/en/track?nums=${trackNo(o.domestic_tracking)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 px-3 py-1.5 bg-primary/10 text-primary rounded-lg hover:bg-primary/20 transition-colors text-sm"
@@ -293,7 +294,7 @@ export default function OrderDetails() {
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <a
-                      href={`https://www.17track.net/en/track?nums=${o.international_tracking}`}
+                      href={`https://www.17track.net/en/track?nums=${trackNo(o.international_tracking)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-2 px-3 py-1.5 bg-primary/10 text-primary rounded-lg hover:bg-primary/20 transition-colors text-sm"

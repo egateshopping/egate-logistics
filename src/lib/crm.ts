@@ -114,9 +114,10 @@ export type IntlShipment = {
   charged_rate_per_lb: number | null;
 };
 
+import { trackNo } from './links';
 export const trackUrl = (carrier: string, n: string) =>
-  carrier === 'fedex' ? `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(n)}`
-    : carrier === 'dhl' ? `https://www.dhl.com/global-en/home/tracking/tracking-express.html?submit=1&tracking-id=${encodeURIComponent(n)}`
+  carrier === 'fedex' ? `https://www.fedex.com/fedextrack/?trknbr=${trackNo(n)}`
+    : carrier === 'dhl' ? `https://www.dhl.com/global-en/home/tracking/tracking-express.html?submit=1&tracking-id=${trackNo(n)}`
     : null;
 
 // A US tracking number goes to the carrier's own page when its format is clear.
@@ -154,22 +155,4 @@ export const stageClass: Record<Stage, string> = {
 
 export const VOLUMETRIC_DIVISOR = 139; // same as the website quote (app_settings.volumetric_divisor)
 
-// A product link as written in the sheet: often without https:// and sometimes wrapped by Facebook
-// (l.facebook.com/l.php?u=...). Without a scheme the browser opens it under the admin page, so every
-// link goes through here: unwrap Facebook, drop its fbclid, add https://. Anything unsafe gives null.
-export const productHref = (raw: string | null | undefined): string | null => {
-  let s = (raw || '').trim();
-  if (!s) return null;
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = 'https://' + s.replace(/^\/+/, '');
-  try {
-    let u = new URL(s);
-    if (/(^|\.)facebook\.com$/i.test(u.hostname) && u.pathname === '/l.php' && u.searchParams.get('u')) {
-      u = new URL(u.searchParams.get('u')!);
-    }
-    u.searchParams.delete('fbclid');
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
-    return u.toString();
-  } catch {
-    return null;
-  }
-};
+export { productHref } from './links';

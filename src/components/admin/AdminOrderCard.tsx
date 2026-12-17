@@ -1,3 +1,4 @@
+import { productHref } from '@/lib/links';
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -890,7 +891,7 @@ export function AdminOrderCard({ order, profile, onUpdate }: AdminOrderCardProps
           <div>
             <Label className="text-xs text-muted-foreground">Product URL</Label>
             <a
-              href={order.product_url}
+              href={productHref(order.product_url) ?? undefined}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-1 text-sm text-primary hover:underline truncate"

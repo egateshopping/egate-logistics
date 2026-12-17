@@ -1,3 +1,4 @@
+import { trackNo } from '@/lib/links';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
@@ -174,7 +175,7 @@ export default function ShipmentDetails() {
           {shipment.master_tracking_number && (
             <div className="mt-4 pt-4 border-t border-border">
               <a
-                href={`https://www.17track.net/en/track?nums=${shipment.master_tracking_number}`}
+                href={`https://www.17track.net/en/track?nums=${trackNo(shipment.master_tracking_number)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary rounded-lg hover:bg-primary/20 transition-colors text-sm font-medium"

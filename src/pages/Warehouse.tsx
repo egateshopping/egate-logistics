@@ -1,3 +1,4 @@
+import { productHref } from '@/lib/links';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2, Package, Truck, RefreshCw, ExternalLink, Save, ScanLine, CheckCircle2 } from 'lucide-react';
@@ -120,7 +121,7 @@ function OrderRow({ o, t, onSaved }: { o: WOrder; t: typeof L.en; onSaved: () =>
           <p className="font-medium leading-snug line-clamp-2">
             {o.product_title || '—'}
             {o.product_url && (
-              <a href={o.product_url} target="_blank" rel="noreferrer" className="inline-flex ms-1 text-primary align-middle">
+              <a href={productHref(o.product_url) ?? undefined} target="_blank" rel="noreferrer" className="inline-flex ms-1 text-primary align-middle">
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             )}

@@ -1,3 +1,4 @@
+import { trackNo } from '@/lib/links';
 import { useState, useEffect } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
@@ -242,7 +243,7 @@ export default function Dashboard() {
                       <span className="text-xs font-mono font-medium flex-1">
                         {shipment.master_tracking_number}
                       </span>
-                      <a href={`https://www.17track.net/en/track?nums=${shipment.master_tracking_number}`}
+                      <a href={`https://www.17track.net/en/track?nums=${trackNo(shipment.master_tracking_number)}`}
                         target="_blank" rel="noopener noreferrer"
                         onClick={e => e.stopPropagation()}
                         className="text-xs text-primary hover:underline flex items-center gap-1">

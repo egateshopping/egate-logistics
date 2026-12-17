@@ -1,3 +1,4 @@
+import { productHref } from '@/lib/links';
 import { useState, useEffect } from 'react';
 import { ExternalLink, Search, Info } from 'lucide-react';
 import { Layout } from '@/components/layout/Layout';
@@ -94,7 +95,7 @@ export default function Stores() {
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
             {filteredStores.map((store) => (
-              <a key={store.id} href={store.website_url} target="_blank" rel="noopener noreferrer"
+              <a key={store.id} href={productHref(store.website_url) ?? undefined} target="_blank" rel="noopener noreferrer"
                 className="group relative aspect-square rounded-2xl bg-card border border-border hover:border-primary/50 hover:shadow-elevated transition-all overflow-hidden">
                 <div className="absolute inset-0 flex flex-col items-center justify-center p-4">
                   {store.logo_url ? (
