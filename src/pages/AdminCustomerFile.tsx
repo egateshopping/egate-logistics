@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { toast } from 'sonner';
-import { CrmItem, CrmOrder, CustomerStats, IntlShipment, ItemStage, L, VOLUMETRIC_DIVISOR, OrderProfit, PaymentMode, crm, fetchAll, money, num, segmentClass, stageClass, stageLabel, statusClass, tr, trackUrl, usTrackUrl } from '@/lib/crm';
+import { CrmItem, CrmOrder, CustomerStats, IntlShipment, ItemStage, L, VOLUMETRIC_DIVISOR, OrderProfit, PaymentMode, crm, fetchAll, money, num, segmentClass, stageClass, stageLabel, statusClass, tr, trackUrl, usTrackUrl, productHref } from '@/lib/crm';
 
 const field = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm';
 
@@ -124,11 +124,11 @@ export function OrderCard({ o, items, ar, onSaved, showCustomer, profit, intl, s
                   <span className="text-xs text-muted-foreground">#{i.sheet_no}</span>
                   <span className="min-w-0 flex-1">
                     {i.link
-                      ? <a href={i.link} target="_blank" rel="noreferrer" className="line-clamp-2 font-medium text-primary hover:underline">{i.product_name || i.link}</a>
+                      ? <a href={productHref(i.link) ?? undefined} target="_blank" rel="noreferrer" className="line-clamp-2 font-medium text-primary hover:underline">{i.product_name || i.link}</a>
                       : <span className="line-clamp-2">{i.product_name || '—'}</span>}
                     <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                       {i.store_host && (i.link
-                        ? <a href={i.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded bg-background px-1.5 py-0.5 text-primary hover:underline" dir="ltr"><ExternalLink className="h-3 w-3" />{i.store_host}</a>
+                        ? <a href={productHref(i.link) ?? undefined} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded bg-background px-1.5 py-0.5 text-primary hover:underline" dir="ltr"><ExternalLink className="h-3 w-3" />{i.store_host}</a>
                         : <span dir="ltr">{i.store_host}</span>)}
                       {!i.link && <span className="text-amber-700">{ar ? 'لا رابط في الشيت' : 'No link in the sheet'}</span>}
                       {[i.specs, i.notes].filter(Boolean).join(' · ')}

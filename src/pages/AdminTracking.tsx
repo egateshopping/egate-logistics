@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { toast } from 'sonner';
-import { ItemStage, Stage, crm, fetchAll, num, stageClass, stageLabel, tr, trackUrl, usTrackUrl } from '@/lib/crm';
+import { ItemStage, Stage, crm, fetchAll, num, stageClass, stageLabel, tr, trackUrl, usTrackUrl, productHref } from '@/lib/crm';
 
 // Every purchased line and where it is, from what staff enter: US tracking, Planet Express code,
 // international shipment and delivery. Lines that stay too long in a stage are marked late.
@@ -152,7 +152,7 @@ function Row({ r, ar, onSaved }: { r: ItemStage; ar: boolean; onSaved: () => voi
         {r.customer_id ? <Link to={`/admin/customers/${r.customer_id}`} className="font-medium text-primary hover:underline">{r.customer_name}</Link> : <span className="font-medium">{r.customer_name ?? '—'}</span>}
         <span className="text-xs text-muted-foreground">#{r.sheet_no} · {r.order_date}</span>
         <span className="min-w-0 flex-1 truncate">
-          {r.link ? <a href={r.link} target="_blank" rel="noreferrer" className="hover:underline">{r.product_name || r.store_host}</a> : (r.product_name || r.store_host)}
+          {r.link ? <a href={productHref(r.link) ?? undefined} target="_blank" rel="noreferrer" className="hover:underline">{r.product_name || r.store_host}</a> : (r.product_name || r.store_host)}
           {r.store_host && <span className="text-xs text-muted-foreground" dir="ltr"> · {r.store_host}</span>}
         </span>
         {intlUrl && <a href={intlUrl} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline" dir="ltr">{r.carrier?.toUpperCase()} {r.intl_tracking}</a>}
