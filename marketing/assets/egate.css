@@ -186,3 +186,43 @@ html[dir="rtl"] .link::after { content: "\2190"; }
 /* the store lists grow with the number of stores: on a short laptop screen the section lengthens instead of
    letting its last rows run under the next section */
 main > section#stores, main > section#stores-more { height: auto; min-height: calc(var(--h, 1) * 100vh); min-height: calc(var(--h, 1) * 100svh); }
+
+/* rows read top to bottom: the name, its line under it, the value as a small tag (services sections) */
+.rows--stack > li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.rows--stack > li > * { grid-column: 1; grid-row: auto; }
+.rows--stack .rows__name { font-size: 17px; }
+.rows--stack .rows__name small { font-size: 16px; line-height: 1.6; margin-top: 4px; color: var(--muted); }
+.rows--stack .rows__value { justify-self: start; text-align: start; white-space: normal; max-width: none; font-size: 14px; color: var(--muted); }
+.rows--stack .rows__name small + * { margin-top: 0; }
+/* a two-part row (name, value): the value reads as the line under the name */
+.rows--stack > li:not(:has(small)) .rows__value { font-size: 16px; color: var(--ink); }
+
+/* the form: every label above its field */
+.link-form__dest { flex-direction: column; align-items: stretch; gap: 6px; }
+.link-form__dest select { max-width: 360px; }
+.link-form label, .link-form__dest label { font-size: 15px; }
+.link-form__hint { font-size: 15px; }
+.link-form__country option[data-soon] { color: var(--muted); }
+.link-form__soon { font-size: 15px; color: var(--ink); background: color-mix(in oklab, var(--accent) 10%, transparent); border-radius: var(--r-sm); padding: 10px 12px; }
+
+.faq__social { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-5); margin: 0; }
+
+/* dark mode */
+.nav__theme { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 999px;
+  background: transparent; color: var(--ink); cursor: pointer; transition: transform 160ms var(--e-ease), background-color 160ms ease; }
+.nav__theme:active { transform: scale(0.95); }
+@media (hover: hover) and (pointer: fine) { .nav__theme:hover { background: var(--surface); } }
+.nav__theme .ic-sun, :root[data-theme="dark"] .nav__theme .ic-moon { display: none; }
+:root[data-theme="dark"] .nav__theme .ic-sun { display: block; }
+.nav__logo .logo--dark, :root[data-theme="dark"] .nav__logo .logo--light { display: none; }
+:root[data-theme="dark"] .nav__logo .logo--dark { display: block; }
+/* store logos are drawn for white: keep their tiles white */
+:root[data-theme="dark"] .store, :root[data-theme="dark"] .logo-wall .store { background: #ffffff; color: #111c33; }
+:root[data-theme="dark"] img:not(.store img):not(.nav__logo img) { filter: brightness(0.92); }
+/* the quote card in dark mode: same roles, dark surfaces */
+:root[data-theme="dark"] .q__ai { background: color-mix(in oklab, var(--p-accent) 12%, var(--p-surface)); }
+:root[data-theme="dark"] .q__total { background: #1b2a52; color: #ffffff; }
+:root[data-theme="dark"] .q__badge, :root[data-theme="dark"] .step-num, :root[data-theme="dark"] .mini-form__btn { color: var(--p-accent-ink); }
+.nav__item--theme { display: none; }
+@media (max-width: 639px) { .nav__actions .nav__theme { display: none; } .nav__item--theme { display: block; } }
+.nav__item--theme .nav__link { background: none; border: 0; font: inherit; color: inherit; cursor: pointer; padding: 0; }

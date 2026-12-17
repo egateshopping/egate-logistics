@@ -29,8 +29,8 @@ const HOW_IT_WORKS = [
     ar: 'نشتري المنتج ونشحنه من أمريكا إلى مستودعنا ثم إليك.',
   },
   {
-    en: 'Delivery takes 7–21 business days depending on location.',
-    ar: 'يستغرق التوصيل 7-21 يوم عمل حسب الموقع.',
+    en: 'We confirm the expected delivery time when we check your order. Shipments can be delayed by things outside our control, such as weather, customs procedures and conditions in the region.',
+    ar: 'نؤكد مدة التوصيل المتوقعة عند مراجعة طلبك. وقد تتأخر الشحنات لظروف خارجة عن إرادتنا، كالطقس وإجراءات الجمارك والأوضاع في المنطقة.',
   },
   {
     en: 'Customs and import duties are included in the final price.',

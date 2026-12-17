@@ -41,8 +41,17 @@
   --display-tracking-xl: -0.035em;
   --ly-scale: 0.98;
 }
+/* dark: the visitor's choice, else the phone's setting (set before paint by the script below) */
+:root[data-theme="dark"] {
+  --p-bg: #0e1526; --p-surface: #162036; --p-ink: #e9edf5; --p-muted: #a3acbf;
+  --p-accent: #7d97ff; --p-accent-ink: #0b1222; --p-action: #7d97ff; --p-action-ink: #0b1222;
+  --p-inv-bg: #070c18; --p-inv-surface: #121b2e; --p-inv-ink: #f2f4f8; --p-inv-muted: #9ba3b4;
+  --p-inv-accent: #ffffff; --p-inv-accent-ink: #0b1222; --p-inv-action: #ffffff; --p-inv-action-ink: #0b1222;
+  color-scheme: dark;
+}
 </style>
-<link rel="stylesheet" href="/assets/egate.css?v=18d6493bd7">
+<script>(function(){var s=null;try{s=localStorage.getItem('egate.theme')}catch(e){}var d=s?s==='dark':window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches;if(d)document.documentElement.setAttribute('data-theme','dark')})()</script>
+<link rel="stylesheet" href="/assets/egate.css?v=80efb1f15d">
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
 <script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
 <link rel="modulepreload" href="/assets/kit/moments/moments.js?v=c35657cf71"><link rel="modulepreload" href="/assets/kit/moments/lib.js?v=6dc8e646bd"><link rel="modulepreload" href="/assets/kit/moments/picture-develops/moment.js?v=97aa381a42">
@@ -55,9 +64,10 @@
 <header class="nav nav--centre">
   <div class="wrap nav__bar">
     <a class="skip-link" href="#top">انتقل إلى المحتوى</a>
-    <a class="nav__logo" href="/ar/"><img src="/assets/wordmark.svg" alt="Egate International" width="176" height="25"></a>
-    <nav class="nav__links" aria-label="الرئيسية"><div class="nav__item"><a class="nav__link" href="/ar/" aria-current="page">الرئيسية</a></div><div class="nav__item"><a class="nav__link" href="/ar/services/">الخدمات</a></div><div class="nav__item"><a class="nav__link" href="/ar/shopping/"><bdi lang="en" dir="ltr">Egate Shopping</bdi></a></div><div class="nav__item"><a class="nav__link" href="/ar/#about">من نحن</a></div><div class="nav__item nav__item--lang"><a class="nav__link" href="https://app.egate.international/login">تسجيل الدخول</a></div><div class="nav__item nav__item--lang"><a class="nav__link" href="/en/{"home": "", "services": "services/", "shopping": "shopping/"}[page]" lang="en" hreflang="en">English</a></div></nav>
+    <a class="nav__logo" href="/ar/"><img class="logo--light" src="/assets/wordmark.svg" alt="Egate International" width="176" height="25"><img class="logo--dark" src="/assets/wordmark-on-navy.svg" alt="Egate International" width="176" height="25"></a>
+    <nav class="nav__links" aria-label="الرئيسية"><div class="nav__item"><a class="nav__link" href="/ar/" aria-current="page">الرئيسية</a></div><div class="nav__item"><a class="nav__link" href="/ar/services/">الخدمات</a></div><div class="nav__item"><a class="nav__link" href="/ar/shopping/"><bdi lang="en" dir="ltr">Egate Shopping</bdi></a></div><div class="nav__item"><a class="nav__link" href="/ar/#about">من نحن</a></div><div class="nav__item nav__item--lang"><a class="nav__link" href="https://app.egate.international/login">تسجيل الدخول</a></div><div class="nav__item nav__item--theme"><button class="nav__link" type="button" data-theme-toggle aria-pressed="false">الوضع الليلي</button></div><div class="nav__item nav__item--lang"><a class="nav__link" href="/en/{"home": "", "services": "services/", "shopping": "shopping/"}[page]" lang="en" hreflang="en">English</a></div></nav>
     <div class="nav__actions">
+      <button class="nav__theme" type="button" data-theme-toggle aria-pressed="false" aria-label="الوضع الليلي"><svg class="ic-moon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><svg class="ic-sun" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
       <a class="nav__link nav__lang" href="/en/" lang="en" hreflang="en">English</a>
       <a class="nav__link nav__account" href="https://app.egate.international/login">تسجيل الدخول</a>
       <a class="btn btn--primary" href="/ar/shopping/#order">احصل على السعر الواصل</a>
@@ -69,10 +79,10 @@
   <section class="hero hero--split" data-enter aria-labelledby="hero-h">
     <div class="wrap"><div class="hero-text grid hero__grid">
       <div class="hero__text span-6">
-        <h1 id="hero-h">شحن جوي من المتاجر الأمريكية إلى الشرق الأوسط</h1>
-        <p class="hero__lead">شركة أمريكية منذ 2011. نشتري من أمازون وإيباي ووولمارت وأكثر من 1000 متجر أمريكي آخر، ونشحن طلبك جوًا إليك، وتعرف السعر الواصل قبل أن تطلب.</p>
+        <h1 id="hero-h">تسوّق من المتاجر الأمريكية، ونوصل طلبك إلى بابك</h1>
+        <p class="hero__lead">شركة أمريكية منذ 2011. نشتري لك من وولمارت وأمازون وإيباي وأكثر من ألف متجر أمريكي، ونشحن طلبك جوًا إلى بلدك، وتعرف التكلفة كاملة قبل أن تطلب.</p>
         <div class="btn-row"><a class="btn btn--primary" href="/ar/shopping/#order">احصل على السعر الواصل<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#services">استكشف خدماتنا</a></div>
-        <dl class="hero-facts"><div><dt>التأسيس</dt><dd>2011، ولاية ديلاوير</dd></div><div><dt>المتاجر</dt><dd>أكثر من 1000 في أمريكا</dd></div><div><dt>السعر</dt><dd>واصل، قبل الطلب</dd></div></dl>
+        <dl class="hero-facts"><div><dt>التأسيس</dt><dd>2011 في ولاية ديلاوير الأمريكية</dd></div><div><dt>المتاجر</dt><dd>أكثر من ألف متجر أمريكي</dd></div><div><dt>السعر الواصل</dt><dd>معروف قبل الطلب</dd></div></dl>
       </div>
       <div class="hero__media span-6 start-7">
         <img src="/assets/warehouse.jpg" srcset="/assets/warehouse-800.jpg 800w, /assets/warehouse-1200.jpg 1200w, /assets/warehouse.jpg 1600w" sizes="(max-width: 639px) 1000px, (max-width: 1023px) 100vw, 1200px" alt="ممرات من الرفوف المحمّلة بالصناديق والطرود في مستودع كبير" width="1600" height="1067" style="--ly-pos: 40% 50%" fetchpriority="high" data-source="client" data-subject="warehouse">
@@ -83,8 +93,8 @@
   <section class="section g2m" id="services" aria-labelledby="services-h">
     <div class="wrap grid grid--top">
       <div class="span-6">
-        <div class="section-head"><h2 id="services-h">خدمات الشحن من الولايات المتحدة</h2><p>الطرود داخل الولايات المتحدة، والشحن الجوي إلى الشرق الأوسط، والطلب من المتاجر الأمريكية.</p></div>
-        <ul class="rows"><li><span class="rows__name">الشحن داخل الولايات المتحدة<small>طرود وبضائع بين المدن الأمريكية، لكل منها ملصق شحن ورقم تتبّع.</small></span><span class="rows__value">داخل أمريكا</span></li><li><span class="rows__name">الشحن الجوي إلى الشرق الأوسط<small>طرود وشحنات مجمّعة تُنقل جوًا من الولايات المتحدة إلى دول الشرق الأوسط.</small></span><span class="rows__value">أمريكا إلى الشرق الأوسط</span></li><li><span class="rows__name"><bdi lang="en" dir="ltr">Egate Shopping</bdi><small>اطلب من أكثر من 1000 متجر أمريكي، واعرف السعر الواصل قبل الشراء.</small></span><span class="rows__value">1000+ متجر</span></li></ul>
+        <div class="section-head"><h2 id="services-h">ثلاث خدمات من أمريكا إلى بلدك</h2><p>شحن داخل أمريكا، وشحن جوي إلى بلدك، وطلب من المتاجر الأمريكية.</p></div>
+        <ul class="rows rows--stack"><li><span class="rows__name">الشحن داخل أمريكا<small>ننقل طرودك بين المدن الأمريكية، مع رقم تتبّع لكل طرد.</small></span><span class="rows__value">داخل أمريكا</span></li><li><span class="rows__name">الشحن الجوي<small>نجمع طرودك من عدة متاجر في شحنة واحدة إلى بلدك، فتدفع أقل.</small></span><span class="rows__value">من أمريكا إلى بلدك</span></li><li><span class="rows__name"><bdi lang="en" dir="ltr">Egate Shopping</bdi><small>أرسل رابط أي منتج من أكثر من ألف متجر، ونخبرك بسعره الواصل قبل الشراء.</small></span><span class="rows__value">أكثر من 1000 متجر</span></li></ul>
         <p class="after-rows"><a class="link" href="/ar/services/">اطّلع على كل الخدمات</a></p>
       </div>
       <figure class="develop span-6 start-7" data-moment="picture-develops"><img src="/assets/truck.jpg" srcset="/assets/truck-800.jpg 800w, /assets/truck-1200.jpg 1200w, /assets/truck.jpg 1600w" sizes="(max-width: 639px) 1000px, (max-width: 1023px) 100vw, 1200px" alt="شاحنة حمراء بمقطورة بيضاء على طريق صحراوي تحت سماء صافية" width="1600" height="1067" loading="lazy" style="object-position: 62% 60%; --pos-phone: 34% 72%" data-source="client" data-subject="truck"></figure>
@@ -101,7 +111,7 @@
               <span class="link-form__field"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><input class="m-input" id="home-link" name="link" type="url" inputmode="url" dir="ltr" autocomplete="url" placeholder="الصق رابط المنتج من المتجر الأمريكي" required aria-describedby="home-link-hint home-link-err"></span>
               <button class="btn btn--primary" type="submit">احصل على السعر الواصل</button>
             </div>
-            <p class="field__error" id="home-link-err" hidden>الصق رابطًا يبدأ بـ https، مثل رابط صفحة المنتج في أمازون.</p>
+            <p class="field__error" id="home-link-err" hidden>الصق رابط صفحة المنتج من المتجر، مثل رابط منتج في أمازون.</p>
             <p class="link-form__hint" id="home-link-hint">يفتح صفحة <bdi lang="en" dir="ltr">Egate Shopping</bdi> بالسعر الواصل لرابطك.</p>
           </form>
         <p class="after-rows"><a class="link" href="/ar/shopping/#stores">اطّلع على المتاجر الـ96</a></p>
@@ -147,6 +157,6 @@
 <script type="module" src="/assets/kit/system.js?v=bcc86e8372"></script>
 <script type="module" src="/assets/kit/motion/motion.js?v=567e8410e2"></script>
 <script type="module" src="/assets/kit/layout/layout.js?v=f6274f274a"></script>
-<script src="/assets/egate.js?v=0fe8346d12" defer></script>
+<script src="/assets/egate.js?v=6aa26c9eec" defer></script>
 </body>
 </html>

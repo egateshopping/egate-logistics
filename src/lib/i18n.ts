@@ -22,8 +22,8 @@ export const translations = {
     anyProductDesc: 'From any US store',
     secure: 'Secure',
     secureDesc: 'Protected payments',
-    fastDelivery: 'Fast Delivery',
-    fastDeliveryDesc: '7-21 days shipping',
+    fastDelivery: 'Air freight',
+    fastDeliveryDesc: 'Time confirmed with your order',
     fullTracking: 'Full Tracking',
     fullTrackingDesc: 'Door to door',
 
@@ -134,8 +134,8 @@ export const translations = {
     anyProductDesc: 'من أي متجر أمريكي',
     secure: 'آمن',
     secureDesc: 'مدفوعات محمية',
-    fastDelivery: 'توصيل سريع',
-    fastDeliveryDesc: '7-21 يوم عمل',
+    fastDelivery: 'شحن جوي',
+    fastDeliveryDesc: 'المدة تُؤكَّد مع طلبك',
     fullTracking: 'تتبع كامل',
     fullTrackingDesc: 'من الباب للباب',
 

@@ -8,12 +8,30 @@
   const T = AR
     ? { calc: 'نحسب السعر الواصل…', steps: ['نقرأ صفحة المنتج في المتجر…', 'نبحث عن الوزن والأبعاد…', 'نبحث عن المنتج نفسه في متاجر أخرى…', 'نحسب الشحن والجمارك…', 'لحظات ونعرض السعر…'], src: { confirmed: 'وزن مقاس في مستودعنا', store: 'الوزن من صفحة المتجر', other_store: 'الوزن من متجر آخر يبيع المنتج نفسه', category: 'تقدير حسب فئة المنتج', ai: 'تقدير حسب نوع المنتج', cache: 'وزن محفوظ لهذا الرابط', suspect: 'تقدير: بيانات المتجر غير مؤكدة' }, done: 'هذا السعر الواصل لرابطك بالدولار الأمريكي.', doneMax: 'نزن الطرد في مستودعنا الأمريكي قبل الشحن: إن كان أخف نعيد لك الفرق، وإن تجاوز هذا الحد نخبرك أولًا، ولك أن تدفع الفرق أو تسترد مالك.', doneEstimate: 'سعر تقديري يُعدَّل حسب الوزن الفعلي في مستودعنا، لأن هذا النوع من المنتجات لا يُرجع عادة.', upTo: 'متوقع حتى', expected: 'المتوقع', free: 'مجاني', freeOver: 'مجاني من', listing: 'حسب الإعلان', estimate: 'تقديري', review: 'يحتاج هذا الرابط مراجعة من فريقنا. أرسله عبر واتساب ونرد عليك بالسعر.', busy: 'طلبات كثيرة في وقت قصير. حاول بعد دقائق.', lb: 'رطل', est: 'تقدير' }
     : { calc: 'Calculating the landed price…', steps: ['Reading the product page…', 'Looking for the weight and size…', 'Checking other stores for the same product…', 'Working out freight and customs…', 'Almost there…'], src: { confirmed: 'Weighed at our warehouse', store: 'Weight from the store page', other_store: 'Weight from another store selling the same product', category: 'Estimate by product category', ai: 'Estimate by product type', cache: 'Saved weight for this link', suspect: 'Estimate: store figures look doubtful' }, done: 'This is the landed price for your link, in US dollars.', doneMax: 'We weigh the parcel at our US warehouse before it flies: if it is lighter we refund the difference; if it goes over this figure we tell you first, and you choose to pay the difference or get your money back.', doneEstimate: 'An estimate, adjusted to the actual weight at our warehouse, because items like this usually cannot be returned.', upTo: 'Expected up to', expected: 'Expected', free: 'Free', freeOver: 'free from', listing: 'from the listing', estimate: 'estimate', review: 'This link needs a check by our team. Send it on WhatsApp and we reply with the price.', busy: 'Too many requests in a short time. Try again in a few minutes.', lb: 'lb', est: 'estimate' };
+  const SOON = AR
+    ? { note: 'التوصيل إلى هذه الدولة يبدأ قريبًا. السعر المعروض تقديري، وسجّل اهتمامك عبر واتساب لنبلغك عند البدء.', order: 'سجّل اهتمامك عبر واتساب', msg: 'مرحبًا، أريد الطلب عند بدء التوصيل إلى بلدي.\n' }
+    : { note: 'Delivery to this country starts soon. The price shown is an estimate; register your interest on WhatsApp and we will tell you when we start.', order: 'Register your interest on WhatsApp', msg: 'Hello, I would like to order when delivery to my country starts.\n' };
   const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const localMoney = (n, c) => Number(n).toLocaleString('en-US', { minimumFractionDigits: c.decimals, maximumFractionDigits: c.decimals })
     + ' ' + (AR ? c.ar : c.en);
   // the price in the visitor's currency first, US dollars beside it
   const both = (usd, local, c) => c ? `${localMoney(local, c)} · ${money(usd)}` : money(usd);
-  const valid = v => /^https?:\/\/\S+\.\S+/i.test(v);
+  // a link as people paste it: inside shared text, without https, or with a trailing dot or bracket
+  const normalize = raw => {
+    let v = String(raw || '').trim();
+    const inText = v.match(/https?:\/\/[^\s<>"']+/i);
+    if (inText) v = inText[0];
+    else {
+      const bare = v.match(/(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s<>"']*)?/i);
+      if (bare && /\.[a-z]{2,}(?:[/:?#]|$)/i.test(bare[0])) v = 'https://' + bare[0];
+    }
+    return v.replace(/[).,،؛!]+$/, '');
+  };
+  const valid = v => /^https?:\/\/[^\s/]+\.[^\s]+/i.test(v);
+  const soonCountry = form => {
+    const sel = form.querySelector('[data-q-country]');
+    return !!(sel && sel.selectedIndex >= 0 && sel.options[sel.selectedIndex].hasAttribute('data-soon'));
+  };
 
   function showError(form, input, error) {
     input.setAttribute('aria-invalid', 'true');
@@ -132,6 +150,7 @@
   async function quote(form, value) {
     const status = form.querySelector('[data-q-status]');
     const order = form.querySelector('[data-q-order]');
+    if (!order.dataset.label) order.dataset.label = order.textContent;
     const card = document.querySelector('[data-quote]');
     const button = form.querySelector('button[type="submit"]');
     order.hidden = true;
@@ -164,7 +183,14 @@
           ? `${T.upTo} ${both(q.max_total_usd, q.max_total_local, q.currency)}`
           : both(q.total_usd, q.total_local, q.currency))
         .replace('{country}', countryName(form)).replace('{id}', q.quote_id || '');
-      offerWhatsApp(order, msg);
+      if (soonCountry(form)) {
+        status.textContent = SOON.note;
+        offerWhatsApp(order, SOON.msg + msg);
+        order.textContent = SOON.order;
+      } else {
+        offerWhatsApp(order, msg);
+        order.textContent = order.dataset.label || order.textContent;
+      }
     } catch {
       status.textContent = T.review;
       offerWhatsApp(order, form.dataset.message.replace('{url}', value));
@@ -186,8 +212,9 @@
     input.addEventListener('input', () => { if (input.getAttribute('aria-invalid')) clear(); });
 
     form.addEventListener('submit', event => {
-      const value = input.value.trim();
+      const value = normalize(input.value);
       if (!valid(value)) { event.preventDefault(); showError(form, input, error); return; }
+      input.value = value;
       clear();
       if (form.dataset.quoteEndpoint) {
         event.preventDefault();
@@ -201,9 +228,28 @@
     if (form.dataset.quoteEndpoint) {
       const link = new URLSearchParams(location.search).get('link');
       initCountry(form).finally(() => {
-        if (link && valid(link)) { input.value = link; quote(form, link); }
+        const l = normalize(link);
+        if (link && valid(l)) { input.value = l; quote(form, l); }
       });
-      if (!(link && valid(link))) input.value = '';
+      if (!(link && valid(normalize(link)))) input.value = '';
     }
   });
+})();
+
+// Dark mode: the button flips it and remembers the choice; without a choice the page follows the phone.
+(() => {
+  const root = document.documentElement;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  const sync = () => {
+    const dark = root.getAttribute('data-theme') === 'dark';
+    document.querySelectorAll('[data-theme-toggle]').forEach(b => b.setAttribute('aria-pressed', String(dark)));
+    if (meta) meta.setAttribute('content', dark ? '#0e1526' : '#ffffff');
+  };
+  document.querySelectorAll('[data-theme-toggle]').forEach(b => b.addEventListener('click', () => {
+    const dark = root.getAttribute('data-theme') !== 'dark';
+    if (dark) root.setAttribute('data-theme', 'dark'); else root.removeAttribute('data-theme');
+    try { localStorage.setItem('egate.theme', dark ? 'dark' : 'light'); } catch { /* storage can be off */ }
+    sync();
+  }));
+  sync();
 })();
